@@ -1,0 +1,502 @@
+{
+ "at": "2026-12-21T16:40:09.212Z",
+ "note": "LOCAL MOCK, not live Supabase",
+ "results": [
+  [
+   "PASS",
+   "no mobile-login / recovery-code / OTP identifiers remain in code (comments excluded): 10 files scanned"
+  ],
+  [
+   "PASS",
+   "migration 005 mentions the old mobile objects ONLY to drop them"
+  ],
+  [
+   "PASS",
+   "obsolete file removed: supabase/migrations/003_mobile_login.sql"
+  ],
+  [
+   "PASS",
+   "obsolete file removed: supabase/migrations/004_mobile_email_login.sql"
+  ],
+  [
+   "PASS",
+   "obsolete file removed: supabase/optional-block-signups.sql"
+  ],
+  [
+   "PASS",
+   "obsolete file removed: SETUP-MOBILE-LOGIN.md"
+  ],
+  [
+   "PASS",
+   "no real-looking Supabase key or project URL is hardcoded (config.js is empty by default)"
+  ],
+  [
+   "PASS",
+   "service_role appears in the frontend only inside the \"refuse a secret key\" check"
+  ],
+  [
+   "PASS",
+   "the old 003/004 SQL helpers are not referenced by the app"
+  ],
+  [
+   "PASS",
+   "[standalone] no Supabase configured => \"Setup needed\" screen, NO dashboard (no nav), config form offered"
+  ],
+  [
+   "PASS",
+   "[standalone] forcing the Settings tab while unconfigured still shows the gate"
+  ],
+  [
+   "PASS",
+   "[standalone] setup form REFUSES a sb_secret key"
+  ],
+  [
+   "PASS",
+   "[standalone] setup form REFUSES a service_role JWT"
+  ],
+  [
+   "PASS",
+   "[standalone] setup form REFUSES a non-Supabase URL"
+  ],
+  [
+   "PASS",
+   "[standalone] valid public URL + anon key => sign-in form (still no dashboard)"
+  ],
+  [
+   "PASS",
+   "[standalone] no JS errors"
+  ],
+  [
+   "PASS",
+   "[standalone] configured => ONLY the e-mail sign-in form (no nav, no finance data)"
+  ],
+  [
+   "PASS",
+   "[standalone] login form has NO mobile / phone field and no \"Continue without cloud\""
+  ],
+  [
+   "PASS",
+   "[standalone] offers Sign in, Create account and Forgot password"
+  ],
+  [
+   "PASS",
+   "[standalone] forcing every dashboard tab via render() while signed out still shows only the login form and none of the stored data"
+  ],
+  [
+   "PASS",
+   "[standalone] PFTCloud.gate() is true and required"
+  ],
+  [
+   "PASS",
+   "[standalone] no JS errors"
+  ],
+  [
+   "PASS",
+   "[index.html] no Supabase configured => \"Setup needed\" screen, NO dashboard (no nav), config form offered"
+  ],
+  [
+   "PASS",
+   "[index.html] forcing the Settings tab while unconfigured still shows the gate"
+  ],
+  [
+   "PASS",
+   "[index.html] setup form REFUSES a sb_secret key"
+  ],
+  [
+   "PASS",
+   "[index.html] setup form REFUSES a service_role JWT"
+  ],
+  [
+   "PASS",
+   "[index.html] setup form REFUSES a non-Supabase URL"
+  ],
+  [
+   "PASS",
+   "[index.html] valid public URL + anon key => sign-in form (still no dashboard)"
+  ],
+  [
+   "PASS",
+   "[index.html] no JS errors"
+  ],
+  [
+   "PASS",
+   "[index.html] configured => ONLY the e-mail sign-in form (no nav, no finance data)"
+  ],
+  [
+   "PASS",
+   "[index.html] login form has NO mobile / phone field and no \"Continue without cloud\""
+  ],
+  [
+   "PASS",
+   "[index.html] offers Sign in, Create account and Forgot password"
+  ],
+  [
+   "PASS",
+   "[index.html] forcing every dashboard tab via render() while signed out still shows only the login form and none of the stored data"
+  ],
+  [
+   "PASS",
+   "[index.html] PFTCloud.gate() is true and required"
+  ],
+  [
+   "PASS",
+   "[index.html] no JS errors"
+  ],
+  [
+   "PASS",
+   "[index.html] deep link ?tab=daily while signed out shows the login form, not the dashboard"
+  ],
+  [
+   "PASS",
+   "[index.html] deep link ?tab=review while signed out shows the login form, not the dashboard"
+  ],
+  [
+   "PASS",
+   "[index.html] deep link ?tab=set while signed out shows the login form, not the dashboard"
+  ],
+  [
+   "PASS",
+   "build-time config (config.js: supabaseUrl + supabaseAnonKey) is honoured: login form, no setup screen"
+  ],
+  [
+   "PASS",
+   "standalone opened from disk (file://) shows the login form, not the dashboard"
+  ],
+  [
+   "PASS",
+   "Create-account form has e-mail, password and confirm-password (no phone field)"
+  ],
+  [
+   "PASS",
+   "invalid e-mail is refused with a clear message, nothing sent"
+  ],
+  [
+   "PASS",
+   "a mobile number typed into the e-mail field is refused (not turned into an identity)"
+  ],
+  [
+   "PASS",
+   "too-short password refused (\"at least 8 characters\")"
+  ],
+  [
+   "PASS",
+   "password equal to the e-mail refused"
+  ],
+  [
+   "PASS",
+   "mismatching confirmation refused"
+  ],
+  [
+   "PASS",
+   "DUPLICATE e-mail (confirm OFF) => \"already exists\", no session, no dashboard"
+  ],
+  [
+   "PASS",
+   "sign-ups switched off in the project => clear message"
+  ],
+  [
+   "PASS",
+   "valid sign up (confirm OFF) => signed in, then asked to create the encryption passphrase (no dashboard before it on a new device)"
+  ],
+  [
+   "PASS",
+   "sign-up request carries ONLY e-mail (trimmed, lower-case) + password: no phone, no OTP, no extra identity"
+  ],
+  [
+   "PASS",
+   "no \"Continue without cloud\" on the passphrase step; Sign out is offered"
+  ],
+  [
+   "PASS",
+   "passphrase mismatch refused"
+  ],
+  [
+   "PASS",
+   "after sign up + passphrase the dashboard opens on Home"
+  ],
+  [
+   "PASS",
+   "the dashboard is visible only now, and the cloud chip shows the account is active"
+  ],
+  [
+   "PASS",
+   "the password is not written to browser storage"
+  ],
+  [
+   "PASS",
+   "no JS errors"
+  ],
+  [
+   "PASS",
+   "sign up with \"Confirm email\" ON => tells the user to open the confirmation e-mail; no session; no dashboard"
+  ],
+  [
+   "PASS",
+   "the confirmation e-mail was requested for that address with a redirect back to the app"
+  ],
+  [
+   "PASS",
+   "signing in before confirming is refused with \"not confirmed yet\" and a resend button"
+  ],
+  [
+   "PASS",
+   "Resend confirmation e-mail sends another confirmation mail"
+  ],
+  [
+   "PASS",
+   "after confirming, sign in works"
+  ],
+  [
+   "PASS",
+   "DUPLICATE e-mail with \"Confirm email\" ON (look-alike answer without identities) is still reported as already registered"
+  ],
+  [
+   "PASS",
+   "server-side weak-password rule is shown if the client rule is bypassed"
+  ],
+  [
+   "PASS",
+   "empty form => \"Enter a valid e-mail address\""
+  ],
+  [
+   "PASS",
+   "missing password => \"Enter your password\""
+  ],
+  [
+   "PASS",
+   "INCORRECT PASSWORD => \"Incorrect e-mail or password\", still no dashboard, no session stored"
+  ],
+  [
+   "PASS",
+   "UNKNOWN e-mail gets the SAME message as a wrong password (no account enumeration)"
+  ],
+  [
+   "PASS",
+   "repeated failures trigger a temporary lock (\"Too many attempts\") even for the right password"
+  ],
+  [
+   "PASS",
+   "the failed attempts never wrote the password anywhere"
+  ],
+  [
+   "PASS",
+   "correct e-mail (any case, spaces trimmed) + password => signed in (passphrase step on a new device)"
+  ],
+  [
+   "PASS",
+   "sign-in request is plain e-mail + password (grant_type=password), no phone"
+  ],
+  [
+   "PASS",
+   "\"After successful login\" the user lands on the dashboard (Home)"
+  ],
+  [
+   "PASS",
+   "Supabase unreachable => clear network-failure message that names the host and is not a password error, no crash"
+  ],
+  [
+   "PASS",
+   "no JS errors"
+  ],
+  [
+   "PASS",
+   "login screen fits a 360px phone without horizontal scrolling"
+  ],
+  [
+   "PASS",
+   "forgot screen fits a 360px phone"
+  ],
+  [
+   "PASS",
+   "Forgot screen asks only for an e-mail address (no code, no phone)"
+  ],
+  [
+   "PASS",
+   "empty e-mail refused"
+  ],
+  [
+   "PASS",
+   "known e-mail => generic \"if an account exists ... reset e-mail\" message and a Supabase recovery e-mail is requested"
+  ],
+  [
+   "PASS",
+   "recover request asks Supabase to send the link back to THIS app (redirect_to)"
+  ],
+  [
+   "PASS",
+   "UNKNOWN e-mail gets the identical generic message (no account enumeration) and no mail is created"
+  ],
+  [
+   "PASS",
+   "Supabase rate limit (429) => \"requested a moment ago\" message"
+  ],
+  [
+   "PASS",
+   "e-mail sending not configured in Supabase (500) => explains it, points to the setup guide"
+  ],
+  [
+   "PASS",
+   "opening the e-mail link shows \"Reset your password\" (new + confirm), still NO dashboard"
+  ],
+  [
+   "PASS",
+   "the token is removed from the address bar and never stored as a session"
+  ],
+  [
+   "PASS",
+   "reset: too-short password refused"
+  ],
+  [
+   "PASS",
+   "reset: mismatch refused"
+  ],
+  [
+   "PASS",
+   "reset: reusing the old password is refused by Supabase and explained"
+  ],
+  [
+   "PASS",
+   "PASSWORD RESET succeeds => \"password was changed\", back at the login screen (not auto-logged in, no dashboard)"
+  ],
+  [
+   "PASS",
+   "Supabase really received the new password"
+  ],
+  [
+   "PASS",
+   "the OLD password no longer works"
+  ],
+  [
+   "PASS",
+   "the NEW password works"
+  ],
+  [
+   "PASS",
+   "re-using the SAME reset link after it was used is refused (\"expired or already used\") and offers a new link"
+  ],
+  [
+   "PASS",
+   "an expired-link redirect (#error=otp_expired) shows a clear message and the Forgot form, no dashboard"
+  ],
+  [
+   "PASS",
+   "no JS errors"
+  ],
+  [
+   "PASS",
+   "SESSION PERSISTS across a page refresh: dashboard opens, no login form"
+  ],
+  [
+   "PASS",
+   "the encrypted data reached the (mock) server under this user only"
+  ],
+  [
+   "PASS",
+   "no plaintext finance data was sent to the server (payloads are ciphertext)"
+  ],
+  [
+   "PASS",
+   "Supabase unreachable on refresh: the stored session is trusted, the app still opens (offline-first kept)"
+  ],
+  [
+   "PASS",
+   "stored session holds tokens + e-mail, never the password"
+  ],
+  [
+   "PASS",
+   "an expired access token is refreshed with the refresh token on reload (still signed in)"
+  ],
+  [
+   "PASS",
+   "Settings > \"Change password by e-mail\" requests a reset mail for the signed-in address"
+  ],
+  [
+   "PASS",
+   "LOGOUT redirects to the login screen: no dashboard, no nav"
+  ],
+  [
+   "PASS",
+   "the stored session is removed on logout"
+  ],
+  [
+   "PASS",
+   "after logout + refresh the dashboard stays protected"
+  ],
+  [
+   "PASS",
+   "after logout, forcing a dashboard render shows the login again (no data visible)"
+  ],
+  [
+   "PASS",
+   "the server session was revoked on logout (old refresh token dead)"
+  ],
+  [
+   "PASS",
+   "signing in again on the same device returns to the dashboard with the same data intact"
+  ],
+  [
+   "PASS",
+   "a session whose user was deleted on the server is dropped at startup => login screen, no dashboard"
+  ],
+  [
+   "PASS",
+   "no JS errors"
+  ],
+  [
+   "PASS",
+   "Bob (other account, other device) starts with his own empty space: asked to CREATE his own passphrase (Alice's key is not visible)"
+  ],
+  [
+   "PASS",
+   "Bob does not see ANY of Alice's data on his dashboard"
+  ],
+  [
+   "PASS",
+   "Alice's cloud rows are unchanged by Bob's sync; Bob's rows belong to Bob only"
+  ],
+  [
+   "PASS",
+   "(mock) a direct REST read with Bob's token returns only Bob's rows, never Alice's"
+  ],
+  [
+   "PASS",
+   "(mock) a read with only the public anon key (no user login) is refused (401)"
+  ],
+  [
+   "PASS",
+   "SHARED DEVICE: Bob signing in on Alice's device is stopped with \"different account\" - no dashboard, Alice's data is not shown to him"
+  ],
+  [
+   "PASS",
+   "and Alice's local data is NOT uploaded into Bob's account"
+  ],
+  [
+   "PASS",
+   "he can only download a backup (for Alice) or erase; a backup file is offered"
+  ],
+  [
+   "PASS",
+   "erase needs the exact word ERASE"
+  ],
+  [
+   "PASS",
+   "after ERASE the device holds none of Alice's data and Bob continues with his own account"
+  ],
+  [
+   "PASS",
+   "Alice's own data is intact in the cloud and restores on a new device after signing in"
+  ],
+  [
+   "PASS",
+   "a device with existing local data now requires login (data not shown while signed out)"
+  ],
+  [
+   "PASS",
+   "after login the existing data opens WITHOUT being erased, with the cloud passphrase still to be entered (locked banner, offline use unaffected)"
+  ],
+  [
+   "PASS",
+   "the local data was then backed up to the signed-in account (not lost, not duplicated)"
+  ]
+ ]
+}
