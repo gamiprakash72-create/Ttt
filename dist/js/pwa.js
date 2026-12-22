@@ -24,9 +24,8 @@
   async function apply(reg, d) {
     var pending = typeof ui !== 'undefined' && ui && ui.q && ui.q.some(function (i) { return i.st === 'done'; });
     if (pending && !confirm('You have an import preview that is not saved yet. Updating will discard it. Update anyway?')) return;
-    try {   /* make sure every change is safely in the database before the page reloads */
-      if (typeof persist === 'function') { var ok = await persist(true); if (ok === false && !confirm('Your latest changes could not be saved. Download a backup first. Update anyway?')) return; }
-    } catch (e) {}
+    /* nothing is saved automatically: warn before the reload drops unsaved changes */
+    if (window.PFTApp && PFTApp.unsaved() && !confirm('You have changes that are not saved (press Manual Save to keep them). Updating will discard them. Update anyway?')) return;
     var w = reg.waiting; if (!w) { location.reload(); return; }
     var done = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () { if (done) return; done = true; location.reload(); });

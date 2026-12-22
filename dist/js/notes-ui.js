@@ -22,11 +22,16 @@
     var raw = S.notes && typeof S.notes === 'object' ? S.notes : null, pm = null;
     try { pm = window.PFTDaily && raw ? PFTDaily.preMigrate(raw) : null; } catch (e) { pm = null; }
     var r = C.sanitize(raw), n = r.notes;
-    if (pm) {   /* 1.3.4 -> 1.3.5: nothing is rewritten; a safety copy of the original Notes is kept first, then a marker is written once */
-      var at = Date.now(), kept = false;
-      try { kept = !!LS.set('pft_pre135_' + at, pm.json); } catch (e) { kept = false; }
-      n.mig = { at: at, from: '<=1.3.4', entries: pm.entries, approved: pm.approved, backup: kept ? 1 : 0 };
-      ui.msg = 'Updated to 1.3.5. Your ' + pm.entries + ' existing Notes entr' + (pm.entries === 1 ? 'y was' : 'ies were') + ' not changed' + (kept ? '; a safety copy was saved on this device.' : '. A safety copy could not be saved here, so please download a backup (Settings).');
+    if (pm) {   /* 1.3.4 -> 1.3.5: nothing is rewritten; a safety copy of the original Notes is kept first. The marker itself is stored with the next Manual Save, so the copy is made only once per content. */
+      var sig = PFTStoreCore.hash(pm.json), prev = null; try { prev = JSON.parse(LS.get('pft_mig135_mark') || 'null'); } catch (e) {}
+      if (prev && prev.sig === sig) n.mig = prev.mig;
+      else {
+        var at = Date.now(), kept = false;
+        try { kept = !!LS.set('pft_pre135_' + at, pm.json); } catch (e) { kept = false; }
+        n.mig = { at: at, from: '<=1.3.4', entries: pm.entries, approved: pm.approved, backup: kept ? 1 : 0 };
+        if (kept) LS.set('pft_mig135_mark', JSON.stringify({ sig: sig, mig: n.mig }));
+        ui.msg = 'Updated to 1.3.5. Your ' + pm.entries + ' existing Notes entr' + (pm.entries === 1 ? 'y was' : 'ies were') + ' not changed' + (kept ? '; a safety copy was saved on this device.' : '. A safety copy could not be saved here, so please download a backup.');
+      }
     }
     if (!n.seeded) { var have = {}; n.rules.forEach(function (x) { have[x.id] = 1; }); C.seedRules().forEach(function (x) { if (!have[x.id]) n.rules.push(x); }); n.seeded = 1; }
     S.notes = n;
@@ -345,7 +350,7 @@
     if (!(a > 0) || !isFinite(a) || a >= 1e11) return { er: 'Enter an amount greater than zero.' };
     return { e: { date: d, type: val('ne-type') === 'income' ? 'income' : 'expense', amount: a, desc: val('ne-desc'), cat: val('ne-cat'), mode: val('ne-mode') === 'cash' ? 'cash' : 'bank' } };
   }
-  function persistNow() { if (!save()) { ui.msg = 'Browser storage is full. Download a backup now.'; } }
+  function persistNow() { save(); }   /* marks unsaved changes; only Manual Save writes */
   function toTrash(id, why) { var n = NT(), i = n.entries.findIndex(function (e) { return e.id === id; }); if (i < 0) return; var e = n.entries.splice(i, 1)[0]; e.deletedAt = Date.now(); delete e.link; n.trash.unshift(e); n.trash = n.trash.slice(0, 2000); log(why + ': ' + (e.desc || 'entry') + ' ' + e.amount); }
 
   function act(a, k, el) {

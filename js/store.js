@@ -132,9 +132,9 @@
     });
   }
   /* write only the records that changed, in ONE transaction (all or nothing). The transaction's "complete" event is the
-     commit confirmation. verify=true additionally reads every written record back and compares it. If the connection was
+     commit confirmation (no read-back). If the connection was
      lost (the browser closed it, another tab upgraded it...) it is reopened and the write is retried once. */
-  async function save(S, verify) {
+  async function save(S) {
     var rec = SC.split(S), d = SC.diff(rec, P.known);
     if (!P.db) { try { await open(); } catch (e) { var c0 = classify(e); P.error = c0.message; return { ok: false, quota: false, nostore: true, message: 'The browser has no database available (' + String(e && e.message || e).slice(0, 80) + ').' }; } }
     if (!d.put.length && !d.del.length) { P.sizes = sizesOf(d.next); return { ok: true, wrote: 0, bytes: d.bytes }; }
@@ -142,14 +142,8 @@
     for (;;) {
       try {
         await writeOnce(d);
-        if (verify) {
-          for (var i = 0; i < d.put.length; i++) {
-            var p = d.put[i], back = await reqP(P.db.transaction(p[0]).objectStore(p[0]).get(p[1]));
-            if (SC.hash(JSON.stringify(back)) !== p[3]) throw new Error('the stored copy did not match');
-          }
-        }
         P.known = d.next; P.sizes = sizesOf(d.next); P.last = Date.now(); P.error = ''; P.quota = false;
-        return { ok: true, wrote: d.put.length, removed: d.del.length, bytes: d.bytes, verified: !!verify };
+        return { ok: true, wrote: d.put.length, removed: d.del.length, bytes: d.bytes };
       } catch (e) {
         var c = classify(e);
         if (c.lost && !c.quota && tries++ < 1) { try { await reopen(); continue; } catch (e2) { c = classify(e2); } }
@@ -162,11 +156,13 @@
 
   /* load. Returns {S, source:'v3'|'v2'|'legacy-idb'|null, legacy:{json}|null}. A 1.3.2 (schema 2) database is readable as is; its next save
      rewrites it in the 1.3.3 layout (known = {} forces a full, atomic rewrite). */
+  function blankKnown(R) { var o = {}; Object.keys(R).forEach(function (s) { o[s] = {}; Object.keys(R[s]).forEach(function (k) { o[s][k] = ''; }); }); return o; }
   async function load() {
     var R = await readAll();
     if (R.meta && (R.meta.schema === 2 || R.meta.schema === 3) && R.meta.hasNotes !== undefined) {
       var S = SC.join(R), was = R.meta.schema;
-      P.known = was === SC.SCHEMA ? SC.diff(SC.split(S), {}).next : {}; P.sizes = sizesOf(SC.diff(SC.split(S), {}).next); P.schemaOk = true;
+      /* older layout: empty hashes force a full rewrite on the next Manual Save, and still remove records deleted before it */
+      P.known = was === SC.SCHEMA ? SC.diff(SC.split(S), {}).next : blankKnown(R); P.sizes = sizesOf(SC.diff(SC.split(S), {}).next); P.schemaOk = true;
       return { S: S, source: was === SC.SCHEMA ? 'v3' : 'v2' };
     }
     var old = null; try { old = await kvGet('state'); } catch (e) {}
@@ -184,5 +180,5 @@
     return out;
   }
 
-  g.PFTStore = { ls: ls, P: P, open: open, reopen: reopen, load: load, save: save, estimate: estimate, cacheInfo: cacheInfo, kvGet: kvGet, kvPut: kvPut, kvDel: kvDel, kvKeys: kvKeys, classify: classify, readAll: readAll, hydrate: hydrate, settingsInfo: settingsInfo, probeLS: probeLS };
+  g.PFTStore = { ls: ls, P: P, open: open, reopen: reopen, load: load, save: save, estimate: estimate, cacheInfo: cacheInfo, kvGet: kvGet, kvPut: kvPut, kvDel: kvDel, kvKeys: kvKeys, classify: classify, readAll: readAll, blankKnown: blankKnown, hydrate: hydrate, settingsInfo: settingsInfo, probeLS: probeLS };
 })(typeof window !== 'undefined' ? window : globalThis);

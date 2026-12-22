@@ -15,7 +15,7 @@
   'use strict';
   var K = g.PFTCore, PS = g.PFTStore;
   var URL_ = '', ANON = '', ON = false, SRC = '', REQUIRE = true;
-  var st = { fp: '', sess: null, key: null, keyinfo: null, step: 'login', busy: false, err: '', info: '', sync: 'idle', syncMsg: '', last: 0, fails: 0, lockUntil: 0, backups: null, timer: 0, retryT: 0, retries: 0, pend: 0, again: false, guard: null, allowDel: false, noMod: false, ss: null, lost: 0, cfgErr: '', mode: 'login', diag: null, em: '', rec: null, confirmFor: '', checked: true, foreign: false };
+  var st = { fp: '', sess: null, key: null, keyinfo: null, step: 'login', busy: false, err: '', info: '', sync: 'idle', syncMsg: '', last: 0, fails: 0, lockUntil: 0, backups: null, retries: 0, pend: 0, pendSS: null, guard: null, allowDel: false, noMod: false, ss: null, lost: 0, cfgErr: '', mode: 'login', diag: null, em: '', rec: null, confirmFor: '', checked: true, foreign: false };
   var $ = function (s) { return document.querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   function ls(k, v) { if (!PS) return null; if (v === undefined) return PS.ls.get(k); if (v === null) PS.ls.del(k); else PS.ls.set(k, v); return null; }
@@ -370,21 +370,16 @@
   function fp(local) { try { return K.chash((local || K.buildRecords(S)).map(function (r) { return r.key + r.hash; }).join('|')); } catch (e) { return ''; } }
   function ok_() { return ON && st.sess && st.key && !st.foreign; }
 
-  /* ---------- retry with back-off ---------- */
-  function scheduleRetry() {
-    clearTimeout(st.retryT); if (!ok_()) return;
-    var wait = Math.min(15 * 60000, 30000 * Math.pow(2, Math.min(st.retries, 5)));
-    st.retryT = setTimeout(function () { syncNow(false); }, wait);
-  }
-
+  /* Cloud work happens only when a button is pressed: there are no timers, retries or background uploads. */
   async function syncNow(manual) {
     if (!ok_()) { if (ON && st.sess && !st.key) { st.sync = 'locked'; if (manual) rerender(); } return; }
-    if (st.busy) { st.again = true; return; }
-    if (!navigator.onLine) { st.sync = 'offline'; st.syncMsg = 'You are offline. Changes are saved on this device and will sync automatically when the internet is back.'; rerender(); return; }
+    if (st.busy) return;
+    if (g.PFTApp && g.PFTApp.canSave() && g.PFTApp.unsaved()) {   /* without browser storage there is nothing to save first */ st.syncMsg = 'You have unsaved changes. Press Manual Save first, then Sync now.'; rerender(); return; }
+    if (!navigator.onLine) { st.sync = 'offline'; st.syncMsg = 'You are offline. Press Sync now again when the internet is back.'; rerender(); return; }
     st.busy = true; st.sync = 'syncing'; st.syncMsg = 'Syncing...'; st.guard = null; rerender();
     var startFp = '';
     try {
-      var ss = await getSS(), now = Date.now(), local = K.buildRecords(S), synced = ss.synced || {};
+      var ss = JSON.parse(JSON.stringify(await getSS())), now = Date.now(), local = K.buildRecords(S), synced = ss.synced || {};   /* a copy: kept only once the received data is saved */
       startFp = fp(local);
       var first = !ss.at, pristine = first && K.isPristine(S), degraded = !(typeof IDB !== 'undefined' && IDB.ready);
       stamp(local, ss);
@@ -413,8 +408,7 @@
         var data = { accounts: cand.accounts, stmts: cand.stmts, dec: cand.dec, ed: cand.ed, del: cand.del, cats: cand.cats, va: cand.va, keep: cand.keep, budget: cand.budget, theme: cand.theme, imps: cand.imps, undo: cand.undo, notes: cand.notes };
         var chk = checkBackup(JSON.stringify({ app: 'pft', v: 3, created: new Date().toISOString(), sum: fnv(JSON.stringify(data)), data: data }));
         if (chk.er) throw new Error('Cloud data failed validation and was NOT applied: ' + chk.er[0]);
-        var theme = S.theme; S = Object.assign(DEF(), chk.N); S.theme = theme; norm();
-        if (!(await persist(true))) throw new Error('The received data could not be stored on this device (' + (IDB.why || 'storage problem') + '). Free up space (Settings > Storage) and sync again. Nothing was lost.');
+        var theme = S.theme; S = Object.assign(DEF(), chk.N); S.theme = theme; norm();   /* on screen only: Manual Save stores it */
       }
       if (p.conflicts.length) {
         var cf = []; try { cf = JSON.parse(ls('pft_conflicts') || '[]'); } catch (e) {}
@@ -438,65 +432,59 @@
       var after = K.buildRecords(S), seen = {}; after.forEach(function (r) { seen[r.key] = r.hash; });
       ss.synced = ns; ss.at = now; ss.seen = seen;
       var changed = {}; after.forEach(function (r) { if (!ns[r.key] || ns[r.key].hash !== r.hash) changed[r.key] = 1; });
-      await putSS(ss);
+      if (toApply.length && !(g.PFTApp && !g.PFTApp.canSave())) st.pendSS = ss; else await putSS(ss);
       st.pend = countPending(after, ss);
-      st.last = now; st.fails = 0; st.retries = 0; clearTimeout(st.retryT);
+      st.last = now; st.fails = 0; st.retries = 0;
       st.sync = 'synced'; st.fp = '';
-      st.syncMsg = 'Synced. ' + toApply.length + ' received, ' + (p.push.length + p.merge.length + p.tomb.length) + ' sent' + (p.conflicts.length ? ', ' + p.conflicts.length + ' clash(es) resolved without losing data' : '') + (bad ? '. ' + bad + ' cloud record(s) skipped (could not be verified)' : '') + '.';
+      st.syncMsg = 'Synced. ' + toApply.length + ' received, ' + (p.push.length + p.merge.length + p.tomb.length) + ' sent' + (p.conflicts.length ? ', ' + p.conflicts.length + ' clash(es) resolved without losing data' : '') + (bad ? '. ' + bad + ' cloud record(s) skipped (could not be verified)' : '') + '.' + (toApply.length && !(g.PFTApp && !g.PFTApp.canSave()) ? ' Press Manual Save to store what was received.' : '');
       if (pristine && toApply.length) { var n = S.notes && S.notes.entries ? S.notes.entries.length : 0; try { ui.msg = 'Your cloud data was restored on this device: ' + S.accounts.length + ' accounts, ' + S.stmts.length + ' statements, ' + n + ' Notes entries, categories, settings and balances.'; } catch (e) {} }
       if (toApply.length) { try { ui.my = null; } catch (e) {} }
       st.rej = rejected.length ? (st.rej || 0) + 1 : 0;
-      if (rejected.length && st.rej > 4) { st.sync = 'failed'; st.syncMsg = 'Sync could not finish: ' + rejected.length + ' record(s) keep clashing with the cloud copy. Your data on this device is unchanged. Tap Retry, or check the other device.'; st.again = false; scheduleRetry(); }
-      else if (rejected.length) { st.again = true; st.syncMsg += ' ' + rejected.length + ' record(s) were changed elsewhere meanwhile; merging them now.'; }
-      await maybeAutoBackup();
+      if (rejected.length && st.rej > 4) { st.sync = 'failed'; st.syncMsg = 'Sync could not finish: ' + rejected.length + ' record(s) keep clashing with the cloud copy. Your data on this device is unchanged. Check the other device.'; }
+      else if (rejected.length) { st.sync = 'pending'; st.syncMsg += ' ' + rejected.length + ' record(s) were changed elsewhere meanwhile: press Sync now again to merge them.'; }
+      if (toApply.length) { try { ui.msg = st.syncMsg; } catch (e) {} }
     } catch (e) {
       var offline = !navigator.onLine || !!(e && e.pftNet);
       st.fails++; st.retries++;
       st.sync = e && e.guard ? 'failed' : offline ? 'offline' : 'failed';
-      st.syncMsg = e && e.guard ? e.message : offline ? 'No connection. Your changes are saved on this device and will sync automatically when you are online.' : 'Sync failed: ' + (e && e.message || e) + ' Your data on this device is unchanged. Retrying automatically.';
-      if (!(e && e.guard)) scheduleRetry();
+      st.syncMsg = e && e.guard ? e.message : offline ? 'No connection. Nothing was synced; press Sync now when you are online.' : 'Sync failed: ' + (e && e.message || e) + ' Your data on this device is unchanged.';
       if (!st.sess) rerender();
-    } finally { st.busy = false; rerender(); if (st.again) { st.again = false; st.fp = ''; schedule(); } }
+    } finally { st.busy = false; rerender(); }
   }
-  function schedule() {
+  /* called on every render: only counts what differs from the last sync. No network, no timers. */
+  function refresh() {
     if (!ON || !st.sess) return;
     var local; try { local = K.buildRecords(S); } catch (e) { return; }
-    var f = fp(local); if (f === st.fp) return;      /* nothing changed since the last check: do not loop on re-renders */
+    var f = fp(local); if (f === st.fp) return;
     st.fp = f;
-    var ssn = st.ss; if (ssn) { st.pend = countPending(local, ssn); } else { getSS().then(function (x) { st.pend = countPending(K.buildRecords(S), x); rerender(); }); }
-    if (!st.key) return;
-    if (st.sync !== 'syncing' && st.sync !== 'failed' && st.sync !== 'offline') st.sync = st.pend ? 'pending' : st.sync;
-    clearTimeout(st.timer); st.timer = setTimeout(function () { syncNow(false); }, 3000);
+    var ssn = st.pendSS || st.ss; if (ssn) { st.pend = countPending(local, ssn); } else { getSS().then(function (x) { st.pend = countPending(K.buildRecords(S), x); rerender(); }); }
   }
-  function isSynced() { return !!(ON && st.sess && st.key && st.sync === 'synced' && st.pend === 0 && !st.busy); }
+  function isSynced() { return !!(ON && st.sess && st.key && st.sync === 'synced' && st.pend === 0 && !st.pendSS && !st.busy); }
 
   /* After a manual restore: older data must NEVER overwrite newer cloud data, and records missing from the backup must NEVER be deleted from the cloud. */
   async function afterRestore(createdMs) {
     if (!ON || !st.sess) return;
     var ss = await getSS(), local = K.buildRecords(S), mods = {}, seen = {};
     local.forEach(function (r) { mods[r.key] = createdMs || 0; seen[r.key] = r.hash; });
-    await putSS({ at: 0, synced: {}, mods: mods, seen: seen }); st.fp = ''; st.pend = local.length; schedule();
+    await putSS({ at: 0, synced: {}, mods: mods, seen: seen }); st.fp = ''; st.pend = local.length;
   }
+  /* Manual Save succeeded: now it is safe to record what was synced / restored */
+  async function afterSave(restored) {
+    var p = st.pendSS; st.pendSS = null; st.fp = '';
+    if (restored) await afterRestore(restored.created); else if (p && st.sess && p._k === ssKey()) await putSS(p);
+  }
+  function discardPending() { st.pendSS = null; st.fp = ''; }
 
   /* ---------- cloud backups ---------- */
   async function backupNow(label) {
     var o = backupObj(), id = 'b_' + Date.now();
     var payload = await K.encrypt(st.key, { label: label || 'manual', counts: o.counts, backup: o }, 'backup/' + id);
     await push([{ kind: 'backup', rec_id: id, payload: payload, deleted: false }]);
-    ls('pft_cbak', String(Date.now()));
-    await pruneBackups(); st.backups = null;
-  }
-  async function maybeAutoBackup() {
-    var last = +ls('pft_cbak') || 0;
-    if (Date.now() - last > 864e5 && S.accounts.length + S.stmts.length + ((S.notes && S.notes.entries) || []).length > 0) { try { await backupNow('auto'); } catch (e) {} }
+    st.backups = null;
   }
   async function listBackups() {
     var r = await api('pft_records?select=rec_id,updated_at&kind=eq.backup&order=updated_at.desc&limit=60');
     st.backups = await r.json();
-  }
-  async function pruneBackups() {
-    var r = await api('pft_records?select=rec_id&kind=eq.backup&order=updated_at.desc&offset=14&limit=200'), old = await r.json();
-    for (var i = 0; i < old.length; i++) await api('pft_records?kind=eq.backup&rec_id=eq.' + encodeURIComponent(old[i].rec_id), { method: 'DELETE' });
   }
   async function previewBackup(id) {
     if (!K.ID_RE.test(id)) throw new Error('Invalid backup id.');
@@ -520,10 +508,10 @@
   }
   function chip() {
     var s = status(), tab = typeof ui !== 'undefined' && ui.tab;
-    return '<button type="button" class="chip ' + s.cls + '" id="cloud-chip" data-c="' + (s.k === 'failed' || s.k === 'offline' || s.k === 'pending' ? 'sync' : 'chipgo') + '" data-s="' + s.k + '" aria-label="Cloud backup status: ' + esc(s.label) + '"><i></i>' + esc(s.label) + '</button>';
+    return '<button type="button" class="chip ' + s.cls + '" id="cloud-chip" data-c="chipgo" data-s="' + s.k + '" aria-label="Cloud backup status: ' + esc(s.label) + '"><i></i>' + esc(s.label) + '</button>';
   }
   /* ---- gate: which screen must be shown INSTEAD of the app (''= the app may be shown) ---- */
-  function welcomeNeeded() { try { return ON && !ls('pft_welcome_done') && K.isPristine(S) && (!st.sess || st.step !== 'ready' || st.sync === 'syncing' || st.sync === 'idle'); } catch (e) { return false; } }
+  function welcomeNeeded() { try { return ON && !ls('pft_welcome_done') && K.isPristine(S) && (!st.sess || st.step !== 'ready' || st.sync === 'syncing'); } catch (e) { return false; } }
   function gateKind() {
     if (ON && st.sess && st.foreign) return 'foreign';
     if (!REQUIRE) return welcomeNeeded() ? 'welcome' : '';       /* optional-login mode (config requireLogin:false): the old local-first behaviour */
@@ -598,7 +586,7 @@
   }
   function card() {
     var nocrypto = !(window.crypto && window.crypto.subtle) ? '<div class="msg bad" role="alert"><b>Cloud backup cannot run on this page.</b> The browser does not offer encryption (Web Crypto) here, which happens when a page is not served over https or localhost. Open the app from your https address instead. Your data is not sent anywhere.</div>' : '';
-    if (!ON) return '<div class="card"><h2>Cloud backup and sync</h2>' + nocrypto + '<div class="row" style="border:0;padding:0"><div class="g"><b>' + (PS && PS.P.mode === 'none' ? 'Not stored on this device' : 'Local only') + '</b><div class="mu">' + (PS && PS.P.mode === 'none' ? 'This browser gives the app no storage, so nothing stays on this phone. Cloud backup is the way to keep your data: sign in whenever you open the app and it is restored.' : 'Your data is saved on this device (IndexedDB) and works fully offline.') + '</div></div></div><div class="msg warn" style="margin-top:10px"><b>Cloud backup: NOT CONFIGURED.</b> No Supabase project is connected, so nothing is uploaded and there is no cloud copy. Your data exists only on this device: download a backup regularly.</div>' + cfgForm() + '</div>';
+    if (!ON) return '<div class="card"><h2>Cloud backup and sync</h2>' + nocrypto + '<div class="row" style="border:0;padding:0"><div class="g"><b>' + (PS && PS.P.mode === 'none' ? 'Not stored on this device' : 'Local only') + '</b><div class="mu">' + (PS && PS.P.mode === 'none' ? 'This browser gives the app no storage, so nothing stays on this phone. Cloud backup is the way to keep your data: sign in whenever you open the app and it is restored.' : 'Your data is saved on this device (IndexedDB) and works fully offline.') + '</div></div></div><div class="msg warn" style="margin-top:10px"><b>Cloud backup: NOT CONFIGURED.</b> No Supabase project is connected, so nothing is uploaded and there is no cloud copy. Your data exists only on this device: use Manual Backup regularly.</div>' + cfgForm() + '</div>';
     var cf = []; try { cf = JSON.parse(ls('pft_conflicts') || '[]'); } catch (e) {}
     var s = status(), h = '<div class="card" id="cloud-card"><h2>Cloud backup and sync</h2>';
     if (!st.sess) {
@@ -615,7 +603,7 @@
     h += '<div class="row" style="border:0;padding:0"><div class="g"><b>' + esc(who()) + '</b><div class="mu"><span class="chip ' + s.cls + '" style="pointer-events:none"><i></i>' + esc(s.label) + '</span> ' + (st.last ? 'Last synced ' + ago(st.last) : 'Not synced yet') + '</div></div><button class="pri" data-c="sync"' + (st.busy ? ' disabled' : '') + '>' + (s.k === 'failed' ? 'Retry now' : 'Sync now') + '</button></div>';
     if (st.syncMsg) h += '<p class="mu" style="margin:8px 0 0">' + esc(st.syncMsg) + '</p>';
     if (st.guard) h += '<div class="msg bad" style="margin-top:10px"><b>Review needed.</b> ' + st.guard.n + ' cloud records are not on this device.<div class="bt" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-c="keepcloud">Keep the cloud copy (bring them back)</button><button class="dg" data-c="allowdel">Delete them from the cloud too</button></div></div>';
-    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Changes are saved on this device first, then synced automatically a few seconds later. Offline changes are kept as Pending and sent when you are back online.</p>';
+    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Nothing is synced or backed up automatically: press Manual Save to store changes on this device, then Sync now to send them.</p>';
     h += '<div class="bt" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button data-c="bak">Back up to cloud now</button><button data-c="baklist">Backup history</button><button data-c="pwmail">Change password by e-mail</button><button data-c="logout">Sign out</button></div>';
     if (st.backups) h += '<div style="margin-top:10px">' + (st.backups.length ? st.backups.map(function (b) { return '<div class="row"><div class="g">' + esc(new Date(+String(b.rec_id).slice(2)).toLocaleString()) + '</div><button data-c="prev" data-k="' + esc(b.rec_id) + '">Review and restore</button></div>'; }).join('') : '<p class="mu">No cloud backups yet.</p>') + '</div>';
     if (cf.length) h += '<p class="mu" style="margin:10px 0 0">' + cf.length + ' sync clash(es) were settled without losing data (settings are merged; for a record edited on two devices the newer edit is kept and the older version is saved on this device). <button data-c="lostdl">Download replaced versions</button></p>';
@@ -658,14 +646,15 @@
         st.err = ''; st.busy = true; rerender();
         try {
           if (st.step === 'create' && p2v !== p1) throw new Error('The two passphrases do not match.');
-          await unlockWith(p1, st.step === 'create'); st.step = 'ready'; st.busy = false; syncNow(true);
+          var make = st.step === 'create', fresh = false; try { fresh = K.isPristine(S); } catch (x) {}
+          await unlockWith(p1, make); st.step = 'ready'; st.busy = false; if (!make && fresh) await syncNow(true);   /* the button on a new device says "Unlock and restore" */
         } finally { st.busy = false; }
       } else if (a === 'logout') { await signOut(); st.err = ''; st.sync = 'idle'; st.ss = null; st.mode = 'login'; st.em = ''; st.info = 'You have been signed out.'; afterAuthUi(); try { ls('pft_welcome_done', '1'); } catch (e) {} }
       else if (a === 'erase') {
         if ((($('#c-erase') || {}).value || '').trim() !== 'ERASE') throw new Error('Type ERASE (capital letters) to confirm.');
         st.busy = true; rerender();
         try {
-          S = DEF(); norm(); if (!(await persist(true))) throw new Error('Could not erase the data on this device. Nothing was changed on the server.');
+          S = DEF(); norm(); if (!(await persist())) throw new Error('Could not erase the data on this device. Nothing was changed on the server.');
           st.ss = null; ls('pft_conflicts', null); ls('pft_owner_uid', st.sess.uid); st.foreign = false; st.err = ''; afterAuthUi(); await afterLogin();
         } finally { st.busy = false; }
       }
@@ -675,14 +664,14 @@
         var u = (($('#c-url') || {}).value || '').trim(), an = (($('#c-anon') || {}).value || '').trim(), er = checkCfg(u, an);
         if (er) { st.cfgErr = er; } else { st.cfgErr = ''; ls('pft_cfg', JSON.stringify({ url: u.replace(/\/+$/, ''), anon: an })); applyCfg(); st.info = 'Connected to your Supabase project. Sign in below.'; }
       } else if (a === 'cfgclear') { await signOut(); ls('pft_cfg', null); applyCfg(); st.sync = 'idle'; }
-      else if (a === 'sync') { st.retries = 0; await syncNow(true); return; }
+      else if (a === 'sync') { if (!g.confirm('Sync now? This uploads your saved data to the cloud and merges cloud changes into what is on screen. Records can be updated or removed to match the other device.')) return; await syncNow(true); return; }
       else if (a === 'allowdel') { st.allowDel = true; await syncNow(true); return; }
       else if (a === 'keepcloud') { var ss = await getSS(); (st.guard && st.guard.keys || []).forEach(function (kk) { delete ss.synced[kk]; }); await putSS(ss); st.guard = null; await syncNow(true); return; }
       else if (a === 'lostdl') {
         var out = {}; try { var keys = await PS.kvKeys(); for (var i = 0; i < keys.length; i++) if (String(keys[i]).indexOf('lost:') === 0) out[keys[i]] = await PS.kvGet(keys[i]); } catch (e) {}
         dl('Finance-Tracker-replaced-versions-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', JSON.stringify(out, null, 1));
       }
-      else if (a === 'bak') { await backupNow('manual'); st.syncMsg = 'Backup saved to the cloud.'; await listBackups(); }
+      else if (a === 'bak') { await backupNow('manual'); st.syncMsg = 'Backup saved to the cloud.'; try { toast('Cloud backup successful'); } catch (x) {} await listBackups(); }
       else if (a === 'baklist') { await listBackups(); }
       else if (a === 'prev') { await previewBackup(k); }
     } catch (e) {
@@ -701,7 +690,7 @@
   }
   async function afterLogin() {
     ownerCheck(); if (st.foreign) return;
-    if (await loadKey()) { st.step = 'ready'; syncNow(true); return; }
+    if (await loadKey()) { st.step = 'ready'; return; }
     st.keyinfo = await fetchKeyinfo(); st.step = st.keyinfo ? 'unlock' : 'create';
   }
 
@@ -717,10 +706,8 @@
     var i = document.getElementById(b.dataset.pw); if (!i) return;
     var show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
-  g.addEventListener('online', function () { st.retries = 0; st.fp = ''; clearTimeout(st.retryT); if (ok_()) syncNow(false); });
+  g.addEventListener('online', function () { if (st.sync === 'offline') { st.sync = 'idle'; st.syncMsg = 'Back online. Press Sync now to sync.'; rerender(); } });
   g.addEventListener('offline', function () { if (ok_()) { st.sync = 'offline'; rerender(); } });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { st.fp = ''; schedule(); } });
-
   g.addEventListener('hashchange', function () { readHash(); rerender(); });   /* an e-mail link opened in a tab that already has the app */
   loadSess(); readHash();
   if (ON && st.sess && REQUIRE) st.checked = false;   /* the stored session is verified in init() before the app is shown */
@@ -728,7 +715,7 @@
     on: ON, required: REQUIRE, diagnose: diagnose,
     gate: function () { return !!gateKind(); }, gateKind: gateKind,
     normEmail: K.normEmail,
-    lockHtml: lockHtml, banner: banner, card: function () { return card(); }, chip: chip, schedule: schedule, isSynced: isSynced, afterRestore: afterRestore, status: status, syncNow: syncNow, applyCfg: applyCfg,
+    lockHtml: lockHtml, banner: banner, card: function () { return card(); }, chip: chip, refresh: refresh, isSynced: isSynced, afterSave: afterSave, discardPending: discardPending, status: status, syncNow: syncNow, applyCfg: applyCfg,
     _state: function () { return { sync: st.sync, pend: st.pend, step: st.step, last: st.last, retries: st.retries, msg: st.syncMsg, guard: !!st.guard, key: !!st.key, sess: !!st.sess, mode: st.mode, foreign: st.foreign }; },
     init: async function () {
       if (!ON) { st.checked = true; rerender(); return; }

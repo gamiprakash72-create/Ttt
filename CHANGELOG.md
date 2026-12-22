@@ -1,5 +1,13 @@
 # Changelog
 
+## Manual save only (service worker 1.3.6)
+- Auto save, save-time read-back verification, automatic save retry, automatic cloud sync and automatic cloud backup are removed.
+- New buttons on every screen: **Manual Save**, **Manual Backup**, **Manual Restore**. Data is stored only when Manual Save is pressed; a restore or statement import stays on screen until then.
+- Manual Save asks first when it would remove stored records, replace them with a restored backup, or overwrite data saved by another tab.
+- "Sync now" requires saved data and asks first; old cloud backups are no longer pruned automatically.
+- Exception: "Erase this device's data" (different account, type ERASE) still writes at once.
+- Older tests that expect auto save / auto sync need updating.
+
 ## Email + Password login update (replaces the mobile-login update)
 - Cloud sign-in is now Supabase **Email + Password only**, and it is **mandatory**: no dashboard page renders without a signed-in session; no "Continue without cloud".
 - New: Create account (e-mail + password + confirm), Sign in, **Forgot password** (Supabase reset e-mail), **Reset password** screen (opened from the e-mail link), session re-check at startup, Sign out -> login screen, "Change password by e-mail" in Settings.
