@@ -12,14 +12,33 @@ const DEF=()=>({accounts:[],stmts:[],dec:{pairs:{},tx:{}},win:0,theme:'light',ed
 function norm(){['ed','del','va','keep'].forEach(k=>{if(!S[k]||typeof S[k]!=='object'||Array.isArray(S[k]))S[k]={}});if(!Array.isArray(S.accounts))S.accounts=[];if(!Array.isArray(S.stmts))S.stmts=[];if(!S.dec||typeof S.dec!=='object')S.dec={pairs:{},tx:{}};if(!S.dec.pairs)S.dec.pairs={};if(!S.dec.tx)S.dec.tx={};if(!Array.isArray(S.cats))S.cats=[];if(!Array.isArray(S.imps))S.imps=[];if(!Array.isArray(S.undo))S.undo=[];S.budget=+S.budget>0?+S.budget:0;S.win=0;try{window.PFTNotesUI&&PFTNotesUI.fix()}catch(e){}}
 const IDB={restored:null,stamp:undefined,mode:'unknown',changes:0,openErr:'',ready:false,dirty:false,busy:false,pending:false,quota:false,err:'',why:'',last:0,est:null,persisted:false,mig:'',
  get(k){return PFTStore.kvGet(k)},put(k,v){return PFTStore.kvPut(k,v)}};
-/* ---------- MANUAL SAVE: financial data is written only by manualSave(). Everything else just notes that there are unsaved changes. ---------- */
+/* ---------- Local persistence: debounced automatic save plus the existing manual save. ---------- */
+let autoSaveTimer=null,autoSaving=false,autoPaused=false;
+function scheduleAutoSave(){
+ if(autoSaveTimer)clearTimeout(autoSaveTimer);
+ if(IDB.mode==='none'||!IDB.ready||!IDB.dirty||IDB.mig||IDB.restored||autoPaused)return;
+ autoSaveTimer=setTimeout(()=>{autoSaveTimer=null;autoSave().catch(e=>logErr('autoSave',e))},1800);
+}
+async function autoSave(){
+ if(autoSaving||saving||!IDB.dirty||IDB.mode==='none'||!IDB.ready||IDB.mig||IDB.restored||autoPaused)return false;
+ autoSaving=true;
+ try{
+  if(removedCount()>0){autoPaused=true;ui.msg='Automatic save paused because records were removed. Review and use Manual Save to confirm.';return false}
+  try{const stamp=await PFTStore.kvGet('savestamp');if(IDB.stamp!==undefined&&stamp!==IDB.stamp){autoPaused=true;ui.msg='Automatic save paused because another tab saved newer data. Review this tab before using Manual Save.';return false}}catch(e){}
+  if(!(await persist())){autoPaused=true;return false}
+  try{window.PFTCloud&&await PFTCloud.afterSave(null)}catch(e){logErr('autoSaveAfterSave',e)}
+  try{IDB.stamp=await PFTStore.kvGet('savestamp')}catch(e){}
+  ui.msg='Automatically saved on this device ('+new Date().toLocaleTimeString()+').';
+  return true;
+ }finally{autoSaving=false;if(window.PFTBooted)render()}
+}
 let savedSnap=null; /* what the browser storage holds, as this page knows it; null = not stored in the current layout yet */
 const snap=()=>JSON.stringify(SC.split(S));
 const markSaved=j=>{savedSnap=j===undefined?snap():j;IDB.dirty=snap()!==savedSnap};
 /* name kept because the screens call it after a change: it does NOT write anything */
 const save=()=>{
  if(IDB.mode==='none'){const h=SC.hash(snap());if(IDB.nh===undefined)IDB.nh=h;else if(h!==IDB.nh){IDB.nh=h;IDB.changes++;IDB.dirty=true}updChip();return true}
- IDB.dirty=savedSnap===null||snap()!==savedSnap;updChip();return true};
+ IDB.dirty=savedSnap===null||snap()!==savedSnap;if(IDB.dirty&&!autoPaused&&!IDB.mig&&!IDB.restored&&removedCount()===0)scheduleAutoSave();updChip();return true};
 /* ids of accounts, statements and Notes entries that are stored now but would be gone after saving */
 function removedCount(){if(savedSnap===null)return 0;const a=JSON.parse(savedSnap),b=SC.split(S),ids=R=>Object.keys(R.accounts||{}).map(k=>'a'+k).concat(Object.keys(R.stmts||{}).map(k=>'s'+k),Object.keys(R.nEntries||{}).map(k=>'n'+k),Object.keys(R.nTrash||{}).map(k=>'n'+k)),now=new Set(ids(b));return ids(a).filter(k=>!now.has(k)).length}
 function hideToast(){const el=document.getElementById('savestat');if(el)el.style.display='none'}
@@ -34,7 +53,7 @@ async function tryStorage(){/* the browser gave no storage at start: check again
  try{await PFTStore.open()}catch(e){return {ok:false,m:'Still no browser storage ('+String(e&&e.message||e).slice(0,70)+').'}}
  try{const ld=await PFTStore.load();if(ld.source){try{PFTStore.P.db.close()}catch(e){}PFTStore.P.db=null;return {ok:false,m:'Storage is available now but already holds saved data. Download a backup of what you entered in this session first, then reload the app so the saved data is loaded; this page did not overwrite it.'}}}catch(e){}
  IDB.ready=true;IDB.mode='idb';PFTStore.P.mode='idb';IDB.changes=0;savedSnap=null;IDB.dirty=true;await PFTStore.hydrate();estimate();return {ok:true}}
-/* the ONLY place (besides the confirmed "erase another account's data" step) that stores financial data */
+/* Shared IndexedDB persistence path used by Manual Save, automatic local save and accepted cloud changes. */
 async function persist(){
  if(IDB.mode==='none')return false;
  while(IDB.busy)await sleep(15);
@@ -101,7 +120,7 @@ async function boot(){
  if(IDB.mode==='none'){savedSnap=null;IDB.changes=0;IDB.dirty=false}   /* start-up housekeeping is not a user change */
  PFTStore.P.mode=IDB.mode;
  window.PFTBooted=true;render()}
-window.PFTApp={canSave:()=>IDB.mode!=='none',unsaved:()=>{save();return IDB.mode==='none'?IDB.changes>0:IDB.dirty}};
+window.PFTApp={canSave:()=>IDB.mode!=='none',unsaved:()=>{save();return IDB.mode==='none'?IDB.changes>0:IDB.dirty},autoSave:async()=>{save();if(IDB.dirty)return await autoSave();return true},saveCloudChanges:async()=>{const ok=await persist();if(ok){await window.PFTCloud?.afterSave(null);return true}return false}};
 const uid=()=>Math.random().toString(36).slice(2,9);
 const fmt=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const accById=id=>S.accounts.find(a=>a.id==id);
@@ -937,7 +956,7 @@ function storageCard(){const st=stor(),P=PFTStore.P,sz=P.sizes||{},col=st.lv=='c
  const rows=Object.keys(sz).filter(k=>sz[k]>0).sort((a,b)=>sz[b]-sz[a]).map(k=>`<div class="row" style="padding:4px 0"><span class="g">${esc(STNAME[k]||k)}</span><span class="mu">${mb(sz[k]*2)}</span></div>`).join('');
  const state=IDB.pending?`<div class="msg bad" style="margin:10px 0 0"><b>Not saved yet.</b> ${esc(IDB.why||'')} Changes are kept on screen. Press Manual Save to try again.</div>`:'';
  return `<div class="card" id="storage-card"><h2>Storage</h2><div class="bar"><i style="width:${Math.max(1,st.pc)}%;background:${col}"></i></div>
- <p class="mu" style="margin:8px 0 0"><b>Database:</b> ${IDB.ready?'IndexedDB (split into separate stores; written only when you press Manual Save)':'LocalStorage fallback (IndexedDB unavailable)'}. ${st.quota?`Browser reports ${mb(st.used)} used of about ${mb(st.quota)} (${st.pc<1?'under 1':Math.round(st.pc)}%). Warnings start at 80%.`:`About ${Math.round(st.pc)}% of roughly 5 MB used.`}${IDB.ready?(IDB.persisted?' Persistent storage is granted.':' Persistent storage was not granted, so the browser may clear it when the device is low on space.'):''}${IDB.last?' Last saved '+new Date(IDB.last).toLocaleTimeString()+'.':''}</p>${state}
+ <p class="mu" style="margin:8px 0 0"><b>Database:</b> ${IDB.ready?'IndexedDB (split into separate stores; automatically saved after changes)':'LocalStorage fallback (IndexedDB unavailable)'}. ${st.quota?`Browser reports ${mb(st.used)} used of about ${mb(st.quota)} (${st.pc<1?'under 1':Math.round(st.pc)}%). Warnings start at 80%.`:`About ${Math.round(st.pc)}% of roughly 5 MB used.`}${IDB.ready?(IDB.persisted?' Persistent storage is granted.':' Persistent storage was not granted, so the browser may clear it when the device is low on space.'):''}${IDB.last?' Last saved '+new Date(IDB.last).toLocaleTimeString()+'.':''}</p><p class="mu">Automatic local save: ${IDB.ready?'ON (after changes)':'Unavailable in this storage mode'} · Cloud auto sync: every 7 days when signed in and online. If the app is closed, sync runs next time it is opened.</p>${state}
  <details style="margin-top:8px"><summary class="mu">What is using space</summary><div style="margin-top:6px"><div class="row" style="padding:4px 0"><b class="g">Your data (approx.)</b><b>${mb(st.own)}</b></div>${rows||'<p class="mu">Nothing stored yet.</p>'}<div class="row" style="padding:4px 0"><span class="g">Small settings (LocalStorage)</span><span class="mu">${mb(lsBytes())}</span></div>${det?Object.keys(det).map(k=>`<div class="row" style="padding:4px 0"><span class="g">Browser total: ${esc(k)}</span><span class="mu">${mb(det[k])}</span></div>`).join(''):''}</div></details>
  <p class="mu" style="margin:8px 0 0"><b>Important:</b> browser storage can be cleared by you, your browser or your phone's cleaner, and is not shared between devices. Keep a backup (file or cloud).${LS.get('pft_bak')?' Last backup file: '+new Date(+LS.get('pft_bak')).toLocaleDateString()+'.':' No backup file has been downloaded yet.'}</p>
  <div class="bt" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-x="clscan">Safe cleanup…</button><button data-x="stref">Refresh usage</button><button data-x="bakdl">Manual Backup</button></div>${clPanel()}</div>`}
@@ -948,8 +967,8 @@ async function testStorage(){const k='__pft_test_'+Date.now(),v=String(Math.rand
 document.addEventListener('click',async e=>{if(!e.target.closest('[data-st]'))return;const m=await testStorage(),o=document.getElementById('st-out');if(o)o.textContent=m});
 function dataCard(){const n=S.notes,E=(n&&n.entries)||[],D=window.PFTDaily,C=window.PFTNotesCore;if(!D||!C)return '';
  const c=D.counts(E),months=[...new Set(E.filter(e=>e.st==='approved').map(e=>C.monthOf(e.date)))].sort(),bad=months.filter(m=>!D.integrity(E,m).ok),mg=n&&n.mig;
- return `<div class="card" id="data-check"><h2>Data check</h2><p class="mu">Version 1.3.5 · Notes entries: ${E.length} (${c.approved} approved, ${c.pending} pending, ${c.rejected} rejected) · deleted entries kept: ${((n&&n.trash)||[]).length}</p><p class="mu" data-chk="${bad.length?'bad':'ok'}">Monthly totals vs approved daily entries: ${bad.length?'MISMATCH in '+esc(bad.join(', ')):'all '+months.length+' month(s) match'}.</p><p class="mu">${mg?`Upgraded from ${esc(mg.from)} on ${new Date(mg.at).toLocaleDateString()}: ${mg.entries} entries were not changed. Safety copy: ${mg.backup?'saved on this device':'NOT saved here, download a backup'}.`:'No upgrade step has been needed on this device.'}</p><div class="bt"><button data-x="bakdl">Manual Backup</button></div></div>`}
-function diagCard(){return diagExtra()+`<div class="card"><h2>Diagnostics</h2><p class="mu">Version 1.3.5 · Storage mode: ${IDB.mode==='idb'?'IndexedDB (v3, split stores)':IDB.mode==='ls'?'LocalStorage only':IDB.mode==='none'?'NONE (browser gives this page no storage)':'starting'} · LocalStorage ${LS.ok&&PFTStore.probeLS()?'available':'blocked'} · small settings (reminders, backup dates) kept in ${IDB.mode==='idb'?'IndexedDB'+(PFTStore.probeLS()?' + LocalStorage':' only'):IDB.mode==='ls'?'LocalStorage':'memory only (not remembered)'}${IDB.openErr?' · IndexedDB message: '+esc(IDB.openErr):''}${PFTStore.P.setErr?' · settings write error: '+esc(PFTStore.P.setErr):''} · manual save only · ${location.protocol=='file:'?'opened from a file':'opened from '+esc(location.host||'web')}</p>${ERRS.length?`<details><summary class="mu">${ERRS.length} recent error${ERRS.length>1?'s':''} (kept in memory only)</summary>${ERRS.map(e=>`<div class="ds">${new Date(e.at).toLocaleTimeString()} · ${esc(e.w)}: ${esc(e.m)}</div>`).join('')}</details>`:'<p class="mu">No errors recorded in this session.</p>'}</div>`}
+ return `<div class="card" id="data-check"><h2>Data check</h2><p class="mu">Version 1.3.6 · Notes entries: ${E.length} (${c.approved} approved, ${c.pending} pending, ${c.rejected} rejected) · deleted entries kept: ${((n&&n.trash)||[]).length}</p><p class="mu" data-chk="${bad.length?'bad':'ok'}">Monthly totals vs approved daily entries: ${bad.length?'MISMATCH in '+esc(bad.join(', ')):'all '+months.length+' month(s) match'}.</p><p class="mu">${mg?`Upgraded from ${esc(mg.from)} on ${new Date(mg.at).toLocaleDateString()}: ${mg.entries} entries were not changed. Safety copy: ${mg.backup?'saved on this device':'NOT saved here, download a backup'}.`:'No upgrade step has been needed on this device.'}</p><div class="bt"><button data-x="bakdl">Manual Backup</button></div></div>`}
+function diagCard(){return diagExtra()+`<div class="card"><h2>Diagnostics</h2><p class="mu">Version 1.3.6 · Storage mode: ${IDB.mode==='idb'?'IndexedDB (v3, split stores)':IDB.mode==='ls'?'LocalStorage only':IDB.mode==='none'?'NONE (browser gives this page no storage)':'starting'} · LocalStorage ${LS.ok&&PFTStore.probeLS()?'available':'blocked'} · small settings (reminders, backup dates) kept in ${IDB.mode==='idb'?'IndexedDB'+(PFTStore.probeLS()?' + LocalStorage':' only'):IDB.mode==='ls'?'LocalStorage':'memory only (not remembered)'}${IDB.openErr?' · IndexedDB message: '+esc(IDB.openErr):''}${PFTStore.P.setErr?' · settings write error: '+esc(PFTStore.P.setErr):''} · automatic local save + 7-day cloud sync · ${location.protocol=='file:'?'opened from a file':'opened from '+esc(location.host||'web')}</p>${ERRS.length?`<details><summary class="mu">${ERRS.length} recent error${ERRS.length>1?'s':''} (kept in memory only)</summary>${ERRS.map(e=>`<div class="ds">${new Date(e.at).toLocaleTimeString()} · ${esc(e.w)}: ${esc(e.m)}</div>`).join('')}</details>`:'<p class="mu">No errors recorded in this session.</p>'}</div>`}
 const backupVerified=()=>{const sig=SC.signature(S);let b=null;try{b=JSON.parse(LS.get('pft_baksig')||'null')}catch(e){}if(b&&SC.sameSig(b,sig))return 'file';try{if(window.PFTCloud&&PFTCloud.isSynced&&PFTCloud.isSynced())return 'cloud'}catch(e){}return ''};
 const fmtBytes=n=>n>=1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
 /* Scan only READS. It lists what is redundant and why it is safe. Approved Notes, Income, Expenses and transactions are never candidates. */
@@ -998,5 +1017,5 @@ async function clRun(){const c=ui.cl;if(!c||c.busy)return;save();if(IDB.dirty&&!
  render()}
 document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.cl!==undefined&&ui.cl){ui.cl.sel[t.dataset.cl]=t.checked;render()}});
 
-boot().then(()=>{try{window.PFTCloud&&PFTCloud.init()}catch(e){}
+boot().then(()=>{try{if(IDB.dirty&&!IDB.mig)scheduleAutoSave()}catch(e){}try{window.PFTCloud&&PFTCloud.init()}catch(e){}
  try{/* 1.3.5: home-screen shortcuts (manifest) open the Daily or Review screen directly */const q=new URLSearchParams(location.search).get('tab');if((q==='daily'||q==='review')&&window.PFTNotesUI){ui.tab='notes';PFTNotesUI._H().st().sub=q;render()}}catch(e){}});

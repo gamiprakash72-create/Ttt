@@ -1,6 +1,6 @@
 {
   "name": "personal-finance-tracker",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "private": true,
   "description": "Personal Finance Tracker - offline-first PWA with Daily entries, monthly approval, Notes reconciliation, split IndexedDB storage and mandatory Supabase e-mail + password login with encrypted cloud sync",
   "scripts": {

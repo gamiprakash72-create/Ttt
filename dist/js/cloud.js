@@ -370,11 +370,30 @@
   function fp(local) { try { return K.chash((local || K.buildRecords(S)).map(function (r) { return r.key + r.hash; }).join('|')); } catch (e) { return ''; } }
   function ok_() { return ON && st.sess && st.key && !st.foreign; }
 
-  /* Cloud work happens only when a button is pressed: there are no timers, retries or background uploads. */
-  async function syncNow(manual) {
+  /* Manual sync remains available; automatic cloud sync runs when the 7-day interval is due and the app is open/online. */
+  var AUTO_SYNC_INTERVAL = 7 * 24 * 60 * 60 * 1000;
+  var autoSyncTimer = null, autoSyncRunning = false;
+  async function autoSyncIfDue() {
+    if (autoSyncRunning || !ok_() || !navigator.onLine) return false;
+    autoSyncRunning = true;
+    try {
+      var ss = await getSS();
+      if (ss.at && Date.now() - ss.at < AUTO_SYNC_INTERVAL) return false;
+      if (g.PFTApp && g.PFTApp.canSave && g.PFTApp.canSave() && g.PFTApp.unsaved && g.PFTApp.unsaved()) {
+        if (!g.PFTApp.autoSave || !(await g.PFTApp.autoSave())) return false;
+      }
+      await syncNow(false, true);
+      return true;
+    } catch (e) { st.syncMsg = 'Automatic sync is waiting: ' + (e && e.message || e); rerender(); return false; }
+    finally { autoSyncRunning = false; }
+  }
+  async function syncNow(manual, automatic) {
     if (!ok_()) { if (ON && st.sess && !st.key) { st.sync = 'locked'; if (manual) rerender(); } return; }
     if (st.busy) return;
-    if (g.PFTApp && g.PFTApp.canSave() && g.PFTApp.unsaved()) {   /* without browser storage there is nothing to save first */ st.syncMsg = 'You have unsaved changes. Press Manual Save first, then Sync now.'; rerender(); return; }
+    if (g.PFTApp && g.PFTApp.canSave() && g.PFTApp.unsaved()) {
+      if (automatic && g.PFTApp.autoSave) { if (!(await g.PFTApp.autoSave())) { st.syncMsg = 'Automatic sync is waiting for local data to be saved safely.'; rerender(); return; } }
+      else { st.syncMsg = 'You have unsaved changes. Save them first, then Sync now.'; rerender(); return; }
+    }
     if (!navigator.onLine) { st.sync = 'offline'; st.syncMsg = 'You are offline. Press Sync now again when the internet is back.'; rerender(); return; }
     st.busy = true; st.sync = 'syncing'; st.syncMsg = 'Syncing...'; st.guard = null; rerender();
     var startFp = '';
@@ -432,7 +451,11 @@
       var after = K.buildRecords(S), seen = {}; after.forEach(function (r) { seen[r.key] = r.hash; });
       ss.synced = ns; ss.at = now; ss.seen = seen;
       var changed = {}; after.forEach(function (r) { if (!ns[r.key] || ns[r.key].hash !== r.hash) changed[r.key] = 1; });
-      if (toApply.length && !(g.PFTApp && !g.PFTApp.canSave())) st.pendSS = ss; else await putSS(ss);
+      if (toApply.length && automatic && g.PFTApp && g.PFTApp.saveCloudChanges) {
+        st.pendSS = ss;
+        if (!(await g.PFTApp.saveCloudChanges())) throw new Error('Cloud changes were received but could not be saved to this device. They will be fetched again on the next sync.');
+      } else if (toApply.length && !(g.PFTApp && !g.PFTApp.canSave())) st.pendSS = ss;
+      else await putSS(ss);
       st.pend = countPending(after, ss);
       st.last = now; st.fails = 0; st.retries = 0;
       st.sync = 'synced'; st.fp = '';
@@ -603,7 +626,7 @@
     h += '<div class="row" style="border:0;padding:0"><div class="g"><b>' + esc(who()) + '</b><div class="mu"><span class="chip ' + s.cls + '" style="pointer-events:none"><i></i>' + esc(s.label) + '</span> ' + (st.last ? 'Last synced ' + ago(st.last) : 'Not synced yet') + '</div></div><button class="pri" data-c="sync"' + (st.busy ? ' disabled' : '') + '>' + (s.k === 'failed' ? 'Retry now' : 'Sync now') + '</button></div>';
     if (st.syncMsg) h += '<p class="mu" style="margin:8px 0 0">' + esc(st.syncMsg) + '</p>';
     if (st.guard) h += '<div class="msg bad" style="margin-top:10px"><b>Review needed.</b> ' + st.guard.n + ' cloud records are not on this device.<div class="bt" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-c="keepcloud">Keep the cloud copy (bring them back)</button><button class="dg" data-c="allowdel">Delete them from the cloud too</button></div></div>';
-    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Nothing is synced or backed up automatically: press Manual Save to store changes on this device, then Sync now to send them.</p>';
+    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Changes are saved automatically on this device; cloud sync runs automatically every 7 days when this app is open and online. You can also sync now at any time.</p>';
     h += '<div class="bt" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button data-c="bak">Back up to cloud now</button><button data-c="baklist">Backup history</button><button data-c="pwmail">Change password by e-mail</button><button data-c="logout">Sign out</button></div>';
     if (st.backups) h += '<div style="margin-top:10px">' + (st.backups.length ? st.backups.map(function (b) { return '<div class="row"><div class="g">' + esc(new Date(+String(b.rec_id).slice(2)).toLocaleString()) + '</div><button data-c="prev" data-k="' + esc(b.rec_id) + '">Review and restore</button></div>'; }).join('') : '<p class="mu">No cloud backups yet.</p>') + '</div>';
     if (cf.length) h += '<p class="mu" style="margin:10px 0 0">' + cf.length + ' sync clash(es) were settled without losing data (settings are merged; for a record edited on two devices the newer edit is kept and the older version is saved on this device). <button data-c="lostdl">Download replaced versions</button></p>';
@@ -647,7 +670,7 @@
         try {
           if (st.step === 'create' && p2v !== p1) throw new Error('The two passphrases do not match.');
           var make = st.step === 'create', fresh = false; try { fresh = K.isPristine(S); } catch (x) {}
-          await unlockWith(p1, make); st.step = 'ready'; st.busy = false; if (!make && fresh) await syncNow(true);   /* the button on a new device says "Unlock and restore" */
+          await unlockWith(p1, make); st.step = 'ready'; st.busy = false; if (!make && fresh) await syncNow(true); else setTimeout(autoSyncIfDue, 1200);   /* the button on a new device says "Unlock and restore" */
         } finally { st.busy = false; }
       } else if (a === 'logout') { await signOut(); st.err = ''; st.sync = 'idle'; st.ss = null; st.mode = 'login'; st.em = ''; st.info = 'You have been signed out.'; afterAuthUi(); try { ls('pft_welcome_done', '1'); } catch (e) {} }
       else if (a === 'erase') {
@@ -706,8 +729,10 @@
     var i = document.getElementById(b.dataset.pw); if (!i) return;
     var show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
-  g.addEventListener('online', function () { if (st.sync === 'offline') { st.sync = 'idle'; st.syncMsg = 'Back online. Press Sync now to sync.'; rerender(); } });
+  g.addEventListener('online', function () { if (st.sync === 'offline') { st.sync = 'idle'; st.syncMsg = 'Back online. Automatic sync will run when due.'; rerender(); } setTimeout(autoSyncIfDue, 1200); });
   g.addEventListener('offline', function () { if (ok_()) { st.sync = 'offline'; rerender(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) autoSyncIfDue(); });
+  autoSyncTimer = setInterval(autoSyncIfDue, 15 * 60 * 1000);
   g.addEventListener('hashchange', function () { readHash(); rerender(); });   /* an e-mail link opened in a tab that already has the app */
   loadSess(); readHash();
   if (ON && st.sess && REQUIRE) st.checked = false;   /* the stored session is verified in init() before the app is shown */

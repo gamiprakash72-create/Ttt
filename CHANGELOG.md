@@ -1,3 +1,12 @@
+# 1.3.6 — Automatic local save and weekly cloud sync
+
+- Financial data is automatically saved to IndexedDB shortly after changes settle (debounced), rather than waiting for the user to press Manual Save.
+- Encrypted cloud sync is checked every 15 minutes and runs when the last successful sync is at least 7 days old, while the app is open, signed in and online.
+- The app checks for overdue sync on startup, when returning to the tab, and when the device comes back online. A closed browser cannot run a timer; overdue sync resumes on the next open.
+- Manual Save, Manual Backup, Restore and Sync Now remain available.
+- Automatic saving pauses for potentially destructive record removals, cross-tab save conflicts, migration states, restored backups or local storage failures; Manual Save remains the explicit confirmation path.
+- Browser-level background sync while the app is fully closed is not available in this implementation.
+
 # Changelog
 
 ## Manual save only (service worker 1.3.6)
