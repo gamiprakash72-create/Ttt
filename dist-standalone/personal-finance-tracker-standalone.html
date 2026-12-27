@@ -1014,13 +1014,15 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
 
   /* Manual sync remains available; automatic cloud sync runs when the 7-day interval is due and the app is open/online. */
   var AUTO_SYNC_INTERVAL = 7 * 24 * 60 * 60 * 1000;
-  var autoSyncTimer = null, autoSyncRunning = false;
+  var autoSyncTimer = null, autoSyncDebounceTimer = null, autoSyncRunning = false;
   async function autoSyncIfDue() {
     if (autoSyncRunning || !ok_() || !navigator.onLine) return false;
     autoSyncRunning = true;
     try {
       var ss = await getSS();
-      if (ss.at && Date.now() - ss.at < AUTO_SYNC_INTERVAL) return false;
+      /* Sync immediately when local records are pending; the 7-day interval is only a fallback check. */
+      var pendingNow = countPending(K.buildRecords(S), ss);
+      if (!pendingNow && ss.at && Date.now() - ss.at < AUTO_SYNC_INTERVAL) return false;
       if (g.PFTApp && g.PFTApp.canSave && g.PFTApp.canSave() && g.PFTApp.unsaved && g.PFTApp.unsaved()) {
         if (!g.PFTApp.autoSave || !(await g.PFTApp.autoSave())) return false;
       }
@@ -1137,6 +1139,11 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
   async function afterSave(restored) {
     var p = st.pendSS; st.pendSS = null; st.fp = '';
     if (restored) await afterRestore(restored.created); else if (p && st.sess && p._k === ssKey()) await putSS(p);
+    /* A successful local save should reach the encrypted cloud automatically, without waiting 7 days. */
+    if (!restored && ok_() && navigator.onLine) {
+      if (autoSyncDebounceTimer) clearTimeout(autoSyncDebounceTimer);
+      autoSyncDebounceTimer = setTimeout(function () { autoSyncIfDue(); }, 1800);
+    }
   }
   function discardPending() { st.pendSS = null; st.fp = ''; }
 
@@ -1268,7 +1275,7 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
     h += '<div class="row" style="border:0;padding:0"><div class="g"><b>' + esc(who()) + '</b><div class="mu"><span class="chip ' + s.cls + '" style="pointer-events:none"><i></i>' + esc(s.label) + '</span> ' + (st.last ? 'Last synced ' + ago(st.last) : 'Not synced yet') + '</div></div><button class="pri" data-c="sync"' + (st.busy ? ' disabled' : '') + '>' + (s.k === 'failed' ? 'Retry now' : 'Sync now') + '</button></div>';
     if (st.syncMsg) h += '<p class="mu" style="margin:8px 0 0">' + esc(st.syncMsg) + '</p>';
     if (st.guard) h += '<div class="msg bad" style="margin-top:10px"><b>Review needed.</b> ' + st.guard.n + ' cloud records are not on this device.<div class="bt" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-c="keepcloud">Keep the cloud copy (bring them back)</button><button class="dg" data-c="allowdel">Delete them from the cloud too</button></div></div>';
-    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Changes are saved automatically on this device; cloud sync runs automatically every 7 days when this app is open and online. You can also sync now at any time.</p>';
+    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Changes are saved automatically on this device and synced to the cloud shortly after each save when this app is open and online. If no changes are made, a 7-day background check still runs. You can also sync now at any time.</p>';
     h += '<div class="bt" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button data-c="bak">Back up to cloud now</button><button data-c="baklist">Backup history</button><button data-c="pwmail">Change password by e-mail</button><button data-c="logout">Sign out</button></div>';
     if (st.backups) h += '<div style="margin-top:10px">' + (st.backups.length ? st.backups.map(function (b) { return '<div class="row"><div class="g">' + esc(new Date(+String(b.rec_id).slice(2)).toLocaleString()) + '</div><button data-c="prev" data-k="' + esc(b.rec_id) + '">Review and restore</button></div>'; }).join('') : '<p class="mu">No cloud backups yet.</p>') + '</div>';
     if (cf.length) h += '<p class="mu" style="margin:10px 0 0">' + cf.length + ' sync clash(es) were settled without losing data (settings are merged; for a record edited on two devices the newer edit is kept and the older version is saved on this device). <button data-c="lostdl">Download replaced versions</button></p>';
@@ -1371,7 +1378,7 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
     var i = document.getElementById(b.dataset.pw); if (!i) return;
     var show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
-  g.addEventListener('online', function () { if (st.sync === 'offline') { st.sync = 'idle'; st.syncMsg = 'Back online. Automatic sync will run when due.'; rerender(); } setTimeout(autoSyncIfDue, 1200); });
+  g.addEventListener('online', function () { if (st.sync === 'offline') { st.sync = 'idle'; st.syncMsg = 'Back online. Checking for changes to sync…'; rerender(); } setTimeout(autoSyncIfDue, 1200); });
   g.addEventListener('offline', function () { if (ok_()) { st.sync = 'offline'; rerender(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) autoSyncIfDue(); });
   autoSyncTimer = setInterval(autoSyncIfDue, 15 * 60 * 1000);
