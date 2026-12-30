@@ -2585,7 +2585,19 @@ window.__PDFJS_V="5.6.205";
       case 'prev': return preview();
       case 'impno': s.imp = null; break;
       case 'impgo': return importGo();
-      case 'cf': e = findE(k); if (e && e.st !== 'approved') { e.link = { tx: el.dataset.t }; e.no = (e.no || []).filter(function (t) { return t !== el.dataset.t; }); log('Confirmed bank match for ' + (e.desc || 'entry')); } break;
+      case 'cf': {
+        e = findE(k);
+        var txid = el && el.dataset ? String(el.dataset.t || '').trim() : '';
+        if (!e) { ui.msg = 'Could not find this Notes entry. Refresh the page and try again.'; break; }
+        if (e.st === 'approved') { ui.msg = 'This month is approved and locked. Reopen the month in Reconcile before changing a match.'; break; }
+        if (!txid) { ui.msg = 'The selected bank transaction could not be identified. Please refresh and try again.'; break; }
+        if (!ui.R || !ui.R.byId || !ui.R.byId[txid]) { ui.msg = 'This bank transaction is no longer available. Refresh the bank statement and try again.'; break; }
+        e.link = { tx: txid };
+        e.no = (e.no || []).filter(function (t) { return t !== txid; });
+        log('Confirmed bank match for ' + (e.desc || 'entry'));
+        ui.msg = 'Transaction confirmed and linked to your Notes entry.';
+        break;
+      }
       case 'rj': e = findE(k); if (e && e.st !== 'approved') { e.no = (e.no || []).concat(el.dataset.t).slice(-30); if (e.link && e.link.tx === el.dataset.t) delete e.link; } break;
       case 'unlink': e = findE(k); if (e && e.st !== 'approved') { var row = ui.R.rows.find(function (r) { return r.e.id === k; }); if (row && row.tx) e.no = (e.no || []).concat(row.tx.id).slice(-30); delete e.link; log('Unlinked ' + (e.desc || 'entry')); } break;
       case 'manlink': { e = findE(k); var sel = $id('ln-' + k); if (e && sel && sel.value) { e.link = { tx: sel.value }; log('Linked ' + (e.desc || 'entry') + ' to a bank row'); } else ui.msg = 'Choose a bank row first.'; break; }
