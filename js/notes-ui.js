@@ -490,5 +490,5 @@
   var HH = { NT: NT, today: today, money: money, st: st, mAll: mAll, mEntries: mEntries, recon: recon, log: log, findE: findE, mlabel: mlabel };
   function todayCard() { return PFTDailyUI.todayCard(HH); }
 
-  window.PFTNotesUI = { _H: function () { return HH; }, todayCard: todayCard, fix: fix, view: view, homeCard: homeCard, banner: banner, notify: notify, confirm: confirm, _recon: recon, _bankRows: bankRows, _exportRec: exportRec, _ledgerSheets: ledgerSheets };
+  window.PFTNotesUI = { _H: function () { return HH; }, todayCard: todayCard, fix: fix, view: view, transactionReconcileView: function (E) { var s = st(), R = recon(E, s.m); ui.R = R; return '<div class=\"card\"><h2>Bank Statement ↔ Notes</h2><p class=\"mu\">Compare both records. Matched transactions appear together; unmatched bank and Notes entries stay in separate sections. Matching does not change or delete your original records.</p></div>' + monthBar() + vRec(R); }, homeCard: homeCard, banner: banner, notify: notify, confirm: confirm, _recon: recon, _bankRows: bankRows, _exportRec: exportRec, _ledgerSheets: ledgerSheets };
 })();

@@ -2700,7 +2700,7 @@ window.__PDFJS_V="5.6.205";
   var HH = { NT: NT, today: today, money: money, st: st, mAll: mAll, mEntries: mEntries, recon: recon, log: log, findE: findE, mlabel: mlabel };
   function todayCard() { return PFTDailyUI.todayCard(HH); }
 
-  window.PFTNotesUI = { _H: function () { return HH; }, todayCard: todayCard, fix: fix, view: view, homeCard: homeCard, banner: banner, notify: notify, confirm: confirm, _recon: recon, _bankRows: bankRows, _exportRec: exportRec, _ledgerSheets: ledgerSheets };
+  window.PFTNotesUI = { _H: function () { return HH; }, todayCard: todayCard, fix: fix, view: view, transactionReconcileView: function (E) { var s = st(), R = recon(E, s.m); ui.R = R; return '<div class=\"card\"><h2>Bank Statement ↔ Notes</h2><p class=\"mu\">Compare both records. Matched transactions appear together; unmatched bank and Notes entries stay in separate sections. Matching does not change or delete your original records.</p></div>' + monthBar() + vRec(R); }, homeCard: homeCard, banner: banner, notify: notify, confirm: confirm, _recon: recon, _bankRows: bankRows, _exportRec: exportRec, _ledgerSheets: ledgerSheets };
 })();
 
 </script>
@@ -3607,7 +3607,8 @@ function addTx(){const f={t:v('m-type'),d:v('m-date'),a:v('m-amt'),n:v('m-desc')
  ui.mf=null;ui.msg='Added '+(f.t=='in'?'income':'expense')+' of '+fmt(am)+' on '+dt+' to '+ac.nick+'.'}
 function vTx(E){return undoCard()+vTx0(E)}
 function vTx0(E){const f=ui.f,unc=E.T.filter(t=>klass(t,E)!='SELF'&&catFinal(t)=='Other').length;
- const seg=`<div class="seg">${[['all','All'],['unc','Uncategorized ('+unc+')'],['dup','Duplicates ('+SPC.dups.length+')'],['del','Deleted ('+SPC.dels.length+')']].map(([k,l])=>`<button class="${ui.tv==k?'on':''}" data-x="tv" data-k="${k}">${l}</button>`).join('')}</div>`;
+ if(ui.tv==='match')return (window.PFTNotesUI&&PFTNotesUI.transactionReconcileView?PFTNotesUI.transactionReconcileView(E):'<div class=\"card\"><p class=\"mu\">Notes reconciliation is unavailable. Please refresh the app.</p></div>');
+ const seg=`<div class="seg">${[['all','All'],['unc','Uncategorized ('+unc+')'],['dup','Duplicates ('+SPC.dups.length+')'],['del','Deleted ('+SPC.dels.length+')'],['match','Bank ↔ Notes']].map(([k,l])=>`<button class="${ui.tv==k?'on':''}" data-x="tv" data-k="${k}">${l}</button>`).join('')}</div>`;
  if(!E.T.length&&!SPC.dups.length&&!SPC.dels.length)return addTxCard()+'<div class="card"><p class="mu">No transactions yet. Upload a statement and assign it to an account.</p><button class="pri" data-a="tab" data-k="st">Go to Statements</button></div>';
  const chips=`<div class="chips">${[['all','All'],['expense','Expense'],['income','Income'],['self','Self Transfer']].map(([k,l])=>`<button class="${f.type==k?'on':''}" data-x="ft" data-k="${k}">${l}</button>`).join('')}</div>`;
  const inp=(id,l,t,p)=>`<label>${l}<input data-x="f" data-f="${id}" type="${t}" value="${esc(f[id])}" ${p?`placeholder="${p}"`:''} ${t=='number'?'inputmode="decimal" min="0" step="any"':''}></label>`;

@@ -1014,15 +1014,13 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
 
   /* Manual sync remains available; automatic cloud sync runs when the 7-day interval is due and the app is open/online. */
   var AUTO_SYNC_INTERVAL = 7 * 24 * 60 * 60 * 1000;
-  var autoSyncTimer = null, autoSyncDebounceTimer = null, autoSyncRunning = false;
+  var autoSyncTimer = null, autoSyncRunning = false;
   async function autoSyncIfDue() {
     if (autoSyncRunning || !ok_() || !navigator.onLine) return false;
     autoSyncRunning = true;
     try {
       var ss = await getSS();
-      /* Sync immediately when local records are pending; the 7-day interval is only a fallback check. */
-      var pendingNow = countPending(K.buildRecords(S), ss);
-      if (!pendingNow && ss.at && Date.now() - ss.at < AUTO_SYNC_INTERVAL) return false;
+      if (ss.at && Date.now() - ss.at < AUTO_SYNC_INTERVAL) return false;
       if (g.PFTApp && g.PFTApp.canSave && g.PFTApp.canSave() && g.PFTApp.unsaved && g.PFTApp.unsaved()) {
         if (!g.PFTApp.autoSave || !(await g.PFTApp.autoSave())) return false;
       }
@@ -1139,11 +1137,6 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
   async function afterSave(restored) {
     var p = st.pendSS; st.pendSS = null; st.fp = '';
     if (restored) await afterRestore(restored.created); else if (p && st.sess && p._k === ssKey()) await putSS(p);
-    /* A successful local save should reach the encrypted cloud automatically, without waiting 7 days. */
-    if (!restored && ok_() && navigator.onLine) {
-      if (autoSyncDebounceTimer) clearTimeout(autoSyncDebounceTimer);
-      autoSyncDebounceTimer = setTimeout(function () { autoSyncIfDue(); }, 1800);
-    }
   }
   function discardPending() { st.pendSS = null; st.fp = ''; }
 
@@ -1275,7 +1268,7 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
     h += '<div class="row" style="border:0;padding:0"><div class="g"><b>' + esc(who()) + '</b><div class="mu"><span class="chip ' + s.cls + '" style="pointer-events:none"><i></i>' + esc(s.label) + '</span> ' + (st.last ? 'Last synced ' + ago(st.last) : 'Not synced yet') + '</div></div><button class="pri" data-c="sync"' + (st.busy ? ' disabled' : '') + '>' + (s.k === 'failed' ? 'Retry now' : 'Sync now') + '</button></div>';
     if (st.syncMsg) h += '<p class="mu" style="margin:8px 0 0">' + esc(st.syncMsg) + '</p>';
     if (st.guard) h += '<div class="msg bad" style="margin-top:10px"><b>Review needed.</b> ' + st.guard.n + ' cloud records are not on this device.<div class="bt" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="pri" data-c="keepcloud">Keep the cloud copy (bring them back)</button><button class="dg" data-c="allowdel">Delete them from the cloud too</button></div></div>';
-    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Changes are saved automatically on this device and synced to the cloud shortly after each save when this app is open and online. If no changes are made, a 7-day background check still runs. You can also sync now at any time.</p>';
+    h += '<p class="mu" style="margin:8px 0 0">Everything is encrypted in this browser before upload; the server only stores ciphertext. Changes are saved automatically on this device; cloud sync runs automatically every 7 days when this app is open and online. You can also sync now at any time.</p>';
     h += '<div class="bt" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button data-c="bak">Back up to cloud now</button><button data-c="baklist">Backup history</button><button data-c="pwmail">Change password by e-mail</button><button data-c="logout">Sign out</button></div>';
     if (st.backups) h += '<div style="margin-top:10px">' + (st.backups.length ? st.backups.map(function (b) { return '<div class="row"><div class="g">' + esc(new Date(+String(b.rec_id).slice(2)).toLocaleString()) + '</div><button data-c="prev" data-k="' + esc(b.rec_id) + '">Review and restore</button></div>'; }).join('') : '<p class="mu">No cloud backups yet.</p>') + '</div>';
     if (cf.length) h += '<p class="mu" style="margin:10px 0 0">' + cf.length + ' sync clash(es) were settled without losing data (settings are merged; for a record edited on two devices the newer edit is kept and the older version is saved on this device). <button data-c="lostdl">Download replaced versions</button></p>';
@@ -1378,7 +1371,7 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
     var i = document.getElementById(b.dataset.pw); if (!i) return;
     var show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-pressed', show ? 'true' : 'false'); b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
-  g.addEventListener('online', function () { if (st.sync === 'offline') { st.sync = 'idle'; st.syncMsg = 'Back online. Checking for changes to sync…'; rerender(); } setTimeout(autoSyncIfDue, 1200); });
+  g.addEventListener('online', function () { if (st.sync === 'offline') { st.sync = 'idle'; st.syncMsg = 'Back online. Automatic sync will run when due.'; rerender(); } setTimeout(autoSyncIfDue, 1200); });
   g.addEventListener('offline', function () { if (ok_()) { st.sync = 'offline'; rerender(); } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) autoSyncIfDue(); });
   autoSyncTimer = setInterval(autoSyncIfDue, 15 * 60 * 1000);
@@ -2382,7 +2375,7 @@ window.__PDFJS_V="5.6.205";
   function reviewRow(row) {
     var e = row.e, h = '<div class="pr">' + noteSide(e) + '<span class="ar">→</span>';
     if (row.tx) h += bankSide(row.tx, row.bankAmount); else h += '<div class="sd"><small>Bank statement</small><div class="ds">—</div></div>';
-    h += '<div class="why">' + esc(row.why.join('. ') || 'Please confirm') + '.<div class="bt">' + (row.tx ? '<button type="button" class="pri" data-n="cf" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Yes, same transaction</button><button type="button" data-n="rj" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Not this one</button>' : '') + '</div>';
+    h += '<div class="why">' + esc(row.why.join('. ') || 'Please confirm') + '.<div class="bt">' + (row.tx ? '<button class="pri" data-n="cf" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Yes, same transaction</button><button data-n="rj" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Not this one</button>' : '') + '</div>';
     (row.alts || []).slice(0, 4).forEach(function (a) { var b = a.b; h += '<div class="row" style="padding:8px 0"><div class="g ds">Other possibility: ' + esc(b.date) + ' · ' + money(b.debit || b.credit) + ' · ' + esc(b.desc.slice(0, 50)) + '</div><button data-n="cf" data-k="' + esc(e.id) + '" data-t="' + esc(b.id) + '">Use this</button></div>'; });
     return h + '</div></div>';
   }
@@ -2585,19 +2578,7 @@ window.__PDFJS_V="5.6.205";
       case 'prev': return preview();
       case 'impno': s.imp = null; break;
       case 'impgo': return importGo();
-      case 'cf': {
-        e = findE(k);
-        var txid = el && el.dataset ? String(el.dataset.t || '').trim() : '';
-        if (!e) { ui.msg = 'Could not find this Notes entry. Refresh the page and try again.'; break; }
-        if (e.st === 'approved') { ui.msg = 'This month is approved and locked. Reopen the month in Reconcile before changing a match.'; break; }
-        if (!txid) { ui.msg = 'The selected bank transaction could not be identified. Please refresh and try again.'; break; }
-        if (!ui.R || !ui.R.byId || !ui.R.byId[txid]) { ui.msg = 'This bank transaction is no longer available. Refresh the bank statement and try again.'; break; }
-        e.link = { tx: txid };
-        e.no = (e.no || []).filter(function (t) { return t !== txid; });
-        log('Confirmed bank match for ' + (e.desc || 'entry'));
-        ui.msg = 'Transaction confirmed and linked to your Notes entry.';
-        break;
-      }
+      case 'cf': e = findE(k); if (e && e.st !== 'approved') { e.link = { tx: el.dataset.t }; e.no = (e.no || []).filter(function (t) { return t !== el.dataset.t; }); log('Confirmed bank match for ' + (e.desc || 'entry')); } break;
       case 'rj': e = findE(k); if (e && e.st !== 'approved') { e.no = (e.no || []).concat(el.dataset.t).slice(-30); if (e.link && e.link.tx === el.dataset.t) delete e.link; } break;
       case 'unlink': e = findE(k); if (e && e.st !== 'approved') { var row = ui.R.rows.find(function (r) { return r.e.id === k; }); if (row && row.tx) e.no = (e.no || []).concat(row.tx.id).slice(-30); delete e.link; log('Unlinked ' + (e.desc || 'entry')); } break;
       case 'manlink': { e = findE(k); var sel = $id('ln-' + k); if (e && sel && sel.value) { e.link = { tx: sel.value }; log('Linked ' + (e.desc || 'entry') + ' to a bank row'); } else ui.msg = 'Choose a bank row first.'; break; }
@@ -2675,25 +2656,10 @@ window.__PDFJS_V="5.6.205";
 
   /* ---------- wiring ---------- */
   document.addEventListener('click', function (ev) {
-    /* Capture delegated actions before any parent/form handler can swallow the tap.
-       Resolve the button from the composed path as well as closest() for mobile WebViews. */
-    var b = ev.target && ev.target.closest ? ev.target.closest('[data-n]') : null;
-    if (!b && ev.composedPath) {
-      var path = ev.composedPath();
-      for (var pi = 0; pi < path.length; pi++) {
-        if (path[pi] && path[pi].dataset && path[pi].dataset.n) { b = path[pi]; break; }
-      }
-    }
-    if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
-    ev.preventDefault();
+    var b = ev.target.closest('[data-n]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
     if (b.dataset.n === 'trtoggle') { st().tr = !st().tr; return; }
-    try { act(b.dataset.n, b.dataset.k, b); }
-    catch (err) {
-      ui.msg = 'Could not confirm this transaction. Please refresh and try again.';
-      try { render(); } catch (_) {}
-      console.error('Notes action failed:', err);
-    }
-  }, true);
+    ev.preventDefault(); act(b.dataset.n, b.dataset.k, b);
+  });
   document.addEventListener('change', function (ev) { var t = ev.target; if (t.dataset && t.dataset.n && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) act(t.dataset.n, t.dataset.k, t); });
   document.addEventListener('input', function (ev) { var t = ev.target; if (t.id === 'nt-q') { st().q = t.value; st().lim = 120; var box = $id('ntres'); if (box) box.innerHTML = st().sub === 'led' ? ledgerList() : entriesList(ui.R); } });
 

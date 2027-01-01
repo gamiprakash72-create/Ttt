@@ -172,7 +172,7 @@
   function reviewRow(row) {
     var e = row.e, h = '<div class="pr">' + noteSide(e) + '<span class="ar">→</span>';
     if (row.tx) h += bankSide(row.tx, row.bankAmount); else h += '<div class="sd"><small>Bank statement</small><div class="ds">—</div></div>';
-    h += '<div class="why">' + esc(row.why.join('. ') || 'Please confirm') + '.<div class="bt">' + (row.tx ? '<button type="button" class="pri" data-n="cf" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Yes, same transaction</button><button type="button" data-n="rj" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Not this one</button>' : '') + '</div>';
+    h += '<div class="why">' + esc(row.why.join('. ') || 'Please confirm') + '.<div class="bt">' + (row.tx ? '<button class="pri" data-n="cf" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Yes, same transaction</button><button data-n="rj" data-k="' + esc(e.id) + '" data-t="' + esc(row.tx.id) + '">Not this one</button>' : '') + '</div>';
     (row.alts || []).slice(0, 4).forEach(function (a) { var b = a.b; h += '<div class="row" style="padding:8px 0"><div class="g ds">Other possibility: ' + esc(b.date) + ' · ' + money(b.debit || b.credit) + ' · ' + esc(b.desc.slice(0, 50)) + '</div><button data-n="cf" data-k="' + esc(e.id) + '" data-t="' + esc(b.id) + '">Use this</button></div>'; });
     return h + '</div></div>';
   }
@@ -375,19 +375,7 @@
       case 'prev': return preview();
       case 'impno': s.imp = null; break;
       case 'impgo': return importGo();
-      case 'cf': {
-        e = findE(k);
-        var txid = el && el.dataset ? String(el.dataset.t || '').trim() : '';
-        if (!e) { ui.msg = 'Could not find this Notes entry. Refresh the page and try again.'; break; }
-        if (e.st === 'approved') { ui.msg = 'This month is approved and locked. Reopen the month in Reconcile before changing a match.'; break; }
-        if (!txid) { ui.msg = 'The selected bank transaction could not be identified. Please refresh and try again.'; break; }
-        if (!ui.R || !ui.R.byId || !ui.R.byId[txid]) { ui.msg = 'This bank transaction is no longer available. Refresh the bank statement and try again.'; break; }
-        e.link = { tx: txid };
-        e.no = (e.no || []).filter(function (t) { return t !== txid; });
-        log('Confirmed bank match for ' + (e.desc || 'entry'));
-        ui.msg = 'Transaction confirmed and linked to your Notes entry.';
-        break;
-      }
+      case 'cf': e = findE(k); if (e && e.st !== 'approved') { e.link = { tx: el.dataset.t }; e.no = (e.no || []).filter(function (t) { return t !== el.dataset.t; }); log('Confirmed bank match for ' + (e.desc || 'entry')); } break;
       case 'rj': e = findE(k); if (e && e.st !== 'approved') { e.no = (e.no || []).concat(el.dataset.t).slice(-30); if (e.link && e.link.tx === el.dataset.t) delete e.link; } break;
       case 'unlink': e = findE(k); if (e && e.st !== 'approved') { var row = ui.R.rows.find(function (r) { return r.e.id === k; }); if (row && row.tx) e.no = (e.no || []).concat(row.tx.id).slice(-30); delete e.link; log('Unlinked ' + (e.desc || 'entry')); } break;
       case 'manlink': { e = findE(k); var sel = $id('ln-' + k); if (e && sel && sel.value) { e.link = { tx: sel.value }; log('Linked ' + (e.desc || 'entry') + ' to a bank row'); } else ui.msg = 'Choose a bank row first.'; break; }
@@ -465,25 +453,10 @@
 
   /* ---------- wiring ---------- */
   document.addEventListener('click', function (ev) {
-    /* Capture delegated actions before any parent/form handler can swallow the tap.
-       Resolve the button from the composed path as well as closest() for mobile WebViews. */
-    var b = ev.target && ev.target.closest ? ev.target.closest('[data-n]') : null;
-    if (!b && ev.composedPath) {
-      var path = ev.composedPath();
-      for (var pi = 0; pi < path.length; pi++) {
-        if (path[pi] && path[pi].dataset && path[pi].dataset.n) { b = path[pi]; break; }
-      }
-    }
-    if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
-    ev.preventDefault();
+    var b = ev.target.closest('[data-n]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
     if (b.dataset.n === 'trtoggle') { st().tr = !st().tr; return; }
-    try { act(b.dataset.n, b.dataset.k, b); }
-    catch (err) {
-      ui.msg = 'Could not confirm this transaction. Please refresh and try again.';
-      try { render(); } catch (_) {}
-      console.error('Notes action failed:', err);
-    }
-  }, true);
+    ev.preventDefault(); act(b.dataset.n, b.dataset.k, b);
+  });
   document.addEventListener('change', function (ev) { var t = ev.target; if (t.dataset && t.dataset.n && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) act(t.dataset.n, t.dataset.k, t); });
   document.addEventListener('input', function (ev) { var t = ev.target; if (t.id === 'nt-q') { st().q = t.value; st().lim = 120; var box = $id('ntres'); if (box) box.innerHTML = st().sub === 'led' ? ledgerList() : entriesList(ui.R); } });
 
