@@ -30,6 +30,7 @@
     "test:save": "node tests/save-stress-test.js"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "playwright": "^1.48.0"
   },
   "engines": {

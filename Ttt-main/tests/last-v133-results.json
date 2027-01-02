@@ -1,0 +1,207 @@
+[
+ [
+  "FAIL",
+  "SECTION saving crashed",
+  "page.waitForSelector: Timeout 10000ms exceeded. / Call log: / \u001b[2m  - waiting for locator('.nav') to be visible\u001b[22m / "
+ ],
+ [
+  "PASS",
+  "LocalStorage BLOCKED: the old \"browser blocks small-settings storage\" warning is gone because settings really are stored",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage BLOCKED: reminder, category and budget are remembered after closing and reopening",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage BLOCKED: the reminder lives in IndexedDB as exactly ONE record (no duplicates)",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage BLOCKED: changing it again updates the same record (still one, now 14)",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage BLOCKED: Diagnostics states where small settings are kept",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage working: the old \"browser blocks small-settings storage\" warning is gone because settings really are stored",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage working: reminder, category and budget are remembered after closing and reopening",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage working: the reminder lives in IndexedDB as exactly ONE record (no duplicates)",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage working: changing it again updates the same record (still one, now 14)",
+  ""
+ ],
+ [
+  "PASS",
+  "LocalStorage working: Diagnostics states where small settings are kept",
+  ""
+ ],
+ [
+  "PASS",
+  "settings that existed only in LocalStorage (from 1.3.2) are copied into IndexedDB on first start",
+  ""
+ ],
+ [
+  "PASS",
+  "after LocalStorage is cleared the reminder is still remembered (read from IndexedDB)",
+  ""
+ ],
+ [
+  "PASS",
+  "import reminder is due and is shown on screen (reminder logic works from the stored setting)",
+  ""
+ ],
+ [
+  "FAIL",
+  "(a) failed write: chip says NOT saved (never \"Saved\"), red alert with Retry save / Download backup",
+  "failSaving failed (UnknownError: disk I/O error). Your latest changes are NOT saved yet. Nothing was lost: it is still on screen. Tap Manual Save again or download a backup.\nManual Save\nManual Backup\nFree"
+ ],
+ [
+  "PASS",
+  "(a) ...the failed transaction is NOT on disk but is still in memory (nothing silently lost)",
+  ""
+ ],
+ [
+  "PASS",
+  "(a) ...ROLLBACK: the aborted transaction wrote nothing at all (older record intact, no half-written order list)",
+  ""
+ ],
+ [
+  "FAIL",
+  "SECTION failures crashed",
+  "locator.click: Timeout 8000ms exceeded. / Call log: / \u001b[2m  - waiting for locator('[data-x=retry]').first()\u001b[22m / "
+ ],
+ [
+  "PASS",
+  "real 1.3.2 app available for the upgrade test",
+  ""
+ ],
+ [
+  "PASS",
+  "1.3.2 wrote the old layout (db v2, schema 2, raw rows inside the transaction records)",
+  ""
+ ],
+ [
+  "FAIL",
+  "1.3.2 data upgraded in place: db v3, schema 3, raw rows moved to the raw store, transaction records keep every amount",
+  "{\"v\":3,\"schema\":2,\"tx\":[{\"id\":\"t1\",\"date\":\"2026-11-05\",\"desc\":\"Swiggy\",\"ref\":\"\",\"debit\":320.4,\"credit\":0,\"raw\":[\"05/11/2026\",\"Swiggy\",\"320.40\"]},{\"id\":\"t2\",\"date\":\"2026-11-06\",\"desc\":\"Salary\",\"ref\":\"\",\"debit\":0,\"credit\":85000,\"raw\":[\"06/11/2026\",\"Salary\",\"85000\"]}],\"sig\":{\"accounts\":1,\"stmts\":1,\"tx\""
+ ],
+ [
+  "PASS",
+  "...nothing lost: identical accounts / statements / transactions / Notes / sums, categories and budget kept",
+  ""
+ ],
+ [
+  "PASS",
+  "...1.3.5 added only its one-time upgrade marker and kept a safety copy (entries counted, backup flag set)",
+  ""
+ ],
+ [
+  "PASS",
+  "...reconciliation history, remembered rules, ignored items and bank amounts are identical (same values) after the upgrade",
+  ""
+ ],
+ [
+  "FAIL",
+  "...and the user is told the upgrade happened and was checked",
+  "Your data was loaded from the previous storage layout. Nothing has been rewritten. Press Manual Save to store it in the current layout."
+ ],
+ [
+  "PASS",
+  "...no JS errors",
+  ""
+ ],
+ [
+  "PASS",
+  "...and it still loads identically after another restart",
+  ""
+ ],
+ [
+  "PASS",
+  "standalone.html in a storage-less context: reproduces the user's situation (IndexedDB and LocalStorage both refuse: {\"ls\":\"SecurityError\",\"idb\":\"SecurityError\"})",
+  ""
+ ],
+ [
+  "FAIL",
+  "SECTION nostorage crashed",
+  "locator.click: Timeout 9000ms exceeded. / Call log: / \u001b[2m  - waiting for locator('.nav button').filter({ hasText: 'Activity' }).first()\u001b[22m / "
+ ],
+ [
+  "PASS",
+  "storage-less session: cloud sign-in + passphrase works and sync completes (against the LOCAL MOCK)",
+  ""
+ ],
+ [
+  "PASS",
+  "...chip then says \"Cloud only\" (honest: held by the cloud backup, not on this phone)",
+  ""
+ ],
+ [
+  "PASS",
+  "...the server holds only ciphertext (no readable amounts or descriptions)",
+  ""
+ ],
+ [
+  "PASS",
+  "new session starts empty",
+  ""
+ ],
+ [
+  "PASS",
+  "RESTORE after re-opening with no browser storage: Salary 85000 and Swiggy 320 are back from the cloud",
+  ""
+ ],
+ [
+  "PASS",
+  "no Web Crypto: Settings explains that cloud backup cannot run on this page (and nothing is sent anywhere)",
+  ""
+ ],
+ [
+  "PASS",
+  "OFFLINE: entries are saved on the device (chip Saved, present on disk)",
+  ""
+ ],
+ [
+  "PASS",
+  "OFFLINE: after reopening the app (still offline, opened from a file) the entries are still there",
+  ""
+ ],
+ [
+  "PASS",
+  "backup file downloaded: valid, checksummed, contains both entries",
+  ""
+ ],
+ [
+  "FAIL",
+  "SECTION offline crashed",
+  "page.waitForSelector: Timeout 10000ms exceeded. / Call log: / \u001b[2m  - waiting for locator('.nav') to be visible\u001b[22m / "
+ ],
+ [
+  "FAIL",
+  "SECTION assets crashed",
+  "page.waitForSelector: Target page, context or browser has been closed / Call log: / \u001b[2m  - waiting for locator('.nav') to be visible\u001b[22m / "
+ ],
+ [
+  "FAIL",
+  "SECTION shots crashed",
+  "browser.newContext: Protocol error (Target.createBrowserContext): Failed to create browser context. /     at async br.newContext (/tmp/new/Ttt-main/tests/no-gate.js:13:47) /     at async ctxFor (/tmp/new/Ttt-main/tests/v133-browser-test.js:17:49) /     at async tShots133 (/tmp/new/Ttt-main/tests/v13"
+ ]
+]

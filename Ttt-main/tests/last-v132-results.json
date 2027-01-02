@@ -1,0 +1,312 @@
+[
+ [
+  "PASS",
+  "index.html @ Android 393x851: all 6 bottom-nav buttons work, 5 rounds (30 taps), no JS errors",
+  ""
+ ],
+ [
+  "PASS",
+  "index.html: tapping the SVG icon itself navigates",
+  ""
+ ],
+ [
+  "PASS",
+  "index.html: tapping the Settings SVG icon opens Settings",
+  ""
+ ],
+ [
+  "PASS",
+  "index.html @ Android small 360x640: all 6 bottom-nav buttons work, 5 rounds (30 taps), no JS errors",
+  ""
+ ],
+ [
+  "PASS",
+  "index.html @ Desktop 1280x800: all 6 bottom-nav buttons work, 5 rounds (30 taps), no JS errors",
+  ""
+ ],
+ [
+  "PASS",
+  "standalone.html @ Android 393x851: all 6 bottom-nav buttons work, 5 rounds (30 taps), no JS errors",
+  ""
+ ],
+ [
+  "PASS",
+  "standalone.html: tapping the SVG icon itself navigates",
+  ""
+ ],
+ [
+  "PASS",
+  "standalone.html: tapping the Settings SVG icon opens Settings",
+  ""
+ ],
+ [
+  "PASS",
+  "standalone.html @ Android small 360x640: all 6 bottom-nav buttons work, 5 rounds (30 taps), no JS errors",
+  ""
+ ],
+ [
+  "PASS",
+  "standalone.html @ Desktop 1280x800: all 6 bottom-nav buttons work, 5 rounds (30 taps), no JS errors",
+  ""
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | localStorage.getItem throws (blocked storage, the 1.3.0 root cause) | Android",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | localStorage.getItem throws (blocked storage, the 1.3.0 root cause) | Desktop",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | localStorage full (setItem QuotaExceeded) | Android",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | localStorage full (setItem QuotaExceeded) | Desktop",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | IndexedDB writes fail with QuotaExceeded | Android",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | IndexedDB writes fail with QuotaExceeded | Desktop",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | IndexedDB unavailable | Android",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | IndexedDB unavailable | Desktop",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | navigator.storage.estimate rejects | Android",
+  " (backup/storage card missing)"
+ ],
+ [
+  "FAIL",
+  "Settings + all nav work and Backup/Restore/Storage are reachable | navigator.storage.estimate rejects | Desktop",
+  " (backup/storage card missing)"
+ ],
+ [
+  "PASS",
+  "A screen that throws shows a safe error card, not a blank page, and the menu stays",
+  ""
+ ],
+ [
+  "PASS",
+  "...and Settings still opens from that broken state",
+  ""
+ ],
+ [
+  "PASS",
+  "Settings opens even if a dialog overlay is open (overlay no longer covers the menu)",
+  ""
+ ],
+ [
+  "PASS",
+  "data persists after reload (4 Notes entries + 1 transaction)",
+  ""
+ ],
+ [
+  "PASS",
+  "IndexedDB v3 has SEPARATE stores (Notes entries, transactions, accounts, settings...)",
+  ""
+ ],
+ [
+  "PASS",
+  "migration kept the old LocalStorage copy until Safe cleanup (no silent deletion)",
+  ""
+ ],
+ [
+  "PASS",
+  "saving with no change writes 0 records; adding one Note writes only a few records (not the whole database)",
+  ""
+ ],
+ [
+  "PASS",
+  "storage warning at 80% usage: shown",
+  ""
+ ],
+ [
+  "PASS",
+  "storage warning at 96% usage: shown",
+  ""
+ ],
+ [
+  "PASS",
+  "storage warning at 40% usage: NOT shown",
+  ""
+ ],
+ [
+  "PASS",
+  "SIMULATED quota exceeded (transaction abort): save reports failure, is not silent, flagged as a storage-full error",
+  ""
+ ],
+ [
+  "PASS",
+  "...the new Note and 1500 rows are NOT lost: still in memory on screen",
+  ""
+ ],
+ [
+  "FAIL",
+  "...a red alert says changes are NOT saved and offers Retry / Backup / Free space",
+  "Browser storage is full, so your latest changes are NOT saved yet. Nothing was lost: it is still on screen. Download a backup, free space and tap Manual Save again.\nManual Save\nManual Backup\nFree up space"
+ ],
+ [
+  "FAIL",
+  "Settings opens while storage is FULL and shows Storage + Backup + not-saved state",
+  ""
+ ],
+ [
+  "PASS",
+  "all 6 nav buttons work while storage is full",
+  ""
+ ],
+ [
+  "PASS",
+  "Backup download works while storage is full and CONTAINS the unsaved Note + all rows",
+  ""
+ ],
+ [
+  "PASS",
+  "closing the tab while unsaved asks for confirmation",
+  ""
+ ],
+ [
+  "PASS",
+  "proof the warning is honest: the failed Note is NOT in the stored database",
+  ""
+ ],
+ [
+  "PASS",
+  "Safe cleanup scan offers \"Original statement row text\" and states approved records are never touched",
+  ""
+ ],
+ [
+  "PASS",
+  "cleanup is locked until the backup check passes (backup downloaded above => unlocked)",
+  ""
+ ],
+ [
+  "FAIL",
+  "Cleanup (compact raw rows) freed space; the pending save then SUCCEEDED; no transaction or Note lost",
+  "{\"pending\":true,\"tx\":1500,\"imp\":true,\"raw\":false,\"msg\":\"Cleanup finished: removed 1 item, freed about 1.3 MB. Your data was verified after cleanup: 5 Notes (5 approved), 1500 transactions. Press Manual Save to store the trimmed data.\"}"
+ ],
+ [
+  "FAIL",
+  "after reload the previously \"full\" data (incl. the new Note) is really stored",
+  "{\"imp\":false,\"tx\":0,\"notes\":4}"
+ ],
+ [
+  "FAIL",
+  "injected quota error: alert visible",
+  ""
+ ],
+ [
+  "FAIL",
+  "SECTION storage crashed",
+  "locator.click: Timeout 8000ms exceeded. Call log: \u001b[2m  - waiting for locator('[data-x=retry]').first()\u001b[22m"
+ ],
+ [
+  "PASS",
+  "created a genuine 1.3.0-format database with the real old app (single \"state\" blob, version 1)",
+  ""
+ ],
+ [
+  "FAIL",
+  "SECTION migration crashed",
+  "page.evaluate: TypeError: Cannot read properties of null (reading 'notes')     at Object.signature (http://127.0.0.1:45459/dist-standalone/standalone.html:221:15)     at eval (eval at evaluate (:311:30), <anonymous>:1:379)"
+ ],
+ [
+  "PASS",
+  "without config the app says \"Local only\" and still works",
+  ""
+ ],
+ [
+  "PASS",
+  "config form REFUSES a sb_secret key",
+  ""
+ ],
+ [
+  "PASS",
+  "config form REFUSES a service_role JWT",
+  ""
+ ],
+ [
+  "PASS",
+  "config form REFUSES a non-supabase URL",
+  ""
+ ],
+ [
+  "PASS",
+  "public URL + publishable key accepted; sign-in form appears",
+  ""
+ ],
+ [
+  "PASS",
+  "wrong password is rejected with a clear message",
+  ""
+ ],
+ [
+  "FAIL",
+  "FIRST SYNC (device A): status becomes Synced",
+  "{\"sync\":\"idle\",\"pend\":15,\"step\":\"ready\",\"last\":0,\"retries\":0,\"msg\":\"\",\"guard\":false,\"key\":true,\"sess\":true,\"mode\":\"login\",\"foreign\":false}"
+ ],
+ [
+  "FAIL",
+  "status chip in the header shows \"Synced\"",
+  "Not synced yet"
+ ],
+ [
+  "FAIL",
+  "cloud has per-entry Notes records (4), account, statements/meta, keyinfo",
+  "{\"keyinfo\":1}"
+ ],
+ [
+  "PASS",
+  "cloud data is ENCRYPTED: no plaintext Swiggy / Salary / amounts in any payload",
+  ""
+ ],
+ [
+  "PASS",
+  "repeated syncs create NO duplicate cloud rows",
+  ""
+ ],
+ [
+  "FAIL",
+  "new entry shows Pending (local first)",
+  "{\"sync\":\"idle\",\"pend\":16,\"step\":\"ready\",\"last\":0,\"retries\":0,\"msg\":\"You have unsaved changes. Save them first, then Sync now.\",\"guard\":false,\"key\":true,\"sess\":true,\"mode\":\"login\",\"foreign\":false}"
+ ],
+ [
+  "FAIL",
+  "SECTION cloud crashed",
+  "page.evaluate: Target page, context or browser has been closed     at stat (/tmp/new/Ttt-main/tests/v132-browser-test.js:160:23)     at waitStat (/tmp/new/Ttt-main/tests/v132-browser-test.js:161:119)"
+ ],
+ [
+  "FAIL",
+  "SECTION reports crashed",
+  "browser.newContext: Target page, context or browser has been closed     at async br.newContext (/tmp/new/Ttt-main/tests/no-gate.js:13:47)     at async ctxFor (/tmp/new/Ttt-main/tests/v132-browser-test.js:17:49)"
+ ],
+ [
+  "FAIL",
+  "SECTION filemode crashed",
+  "browser.newContext: Target page, context or browser has been closed     at async br.newContext (/tmp/new/Ttt-main/tests/no-gate.js:13:47)     at async ctxFor (/tmp/new/Ttt-main/tests/v132-browser-test.js:17:49)"
+ ],
+ [
+  "FAIL",
+  "SECTION shots crashed",
+  "browser.newContext: Target page, context or browser has been closed     at async br.newContext (/tmp/new/Ttt-main/tests/no-gate.js:13:47)     at async ctxFor (/tmp/new/Ttt-main/tests/v132-browser-test.js:17:49)"
+ ]
+]
