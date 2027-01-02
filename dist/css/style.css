@@ -102,3 +102,13 @@ details.card>summary{padding:2px 0}details.card[open]>summary{margin-bottom:8px}
 
 /* v1.3.3 header chips */
 .hc{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}.hc .chip{margin-top:16px}.chip.dg i{animation:pftpulse 1.2s infinite}
+
+/* Bank Statement <-> Notes matching */
+.tiles{display:grid;gap:8px;margin-bottom:8px}.tiles.two{grid-template-columns:1fr 1fr}.tiles.three{grid-template-columns:repeat(3,1fr);margin-bottom:14px}
+.tile{display:block;min-width:0;padding:10px 6px;text-align:center;border-radius:14px;box-shadow:var(--sh)}.tile b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.tile span{display:block;font-size:12px;line-height:1.3;color:var(--mu)}
+.tile.ok b{color:var(--ok)}.tile.wn b{color:var(--wn)}.tile.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac) inset;background:var(--acs)}
+.src{border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:12px;padding:10px 12px;background:var(--sf);min-width:0}.src.note{border-left-color:var(--wn)}
+.srch{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px}.srcm{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}.srcm .ds{color:var(--ink);font-size:14px;min-width:0;overflow-wrap:anywhere}.src .mu{overflow-wrap:anywhere}
+.pair .link{text-align:center;color:var(--ok);font-weight:700;line-height:1;padding:4px 0}
+.cand{margin-top:10px;padding-top:10px;border-top:1px dashed var(--ln)}.cand>.src{margin-top:6px}.cand select{max-width:100%}
+.seg button[data-x=tv]{flex:1 0 auto}

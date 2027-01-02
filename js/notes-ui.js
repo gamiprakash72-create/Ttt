@@ -51,16 +51,21 @@
     E.b.conf.forEach(function (p) { mark(p.d.id, { why: 'bank statements show a confirmed transfer to ' + own(p.c.acc), strong: 1, pair: p.c.id }); mark(p.c.id, { why: 'bank statements show a confirmed transfer from ' + own(p.d.acc), strong: 1, pair: p.d.id }); });
     E.b.poss.concat(E.b.rev).forEach(function (p) { mark(p.d.id, { why: 'looks like a transfer to ' + own(p.c.acc) + ' (not yet confirmed in Reports)', strong: 0, pair: p.c.id }); mark(p.c.id, { why: 'looks like a transfer from ' + own(p.d.acc) + ' (not yet confirmed in Reports)', strong: 0, pair: p.d.id }); });
     E.un.forEach(function (u) { mark(u.t.id, { why: u.to ? 'its description names your account ' + u.to.nick : 'its description says self / own account', strong: 0 }); });
+    var from = {}; S.stmts.forEach(function (z) { z.txns.forEach(function (t) { from[t.id] = z.manual ? 'Added manually' : z.name; }); });
     return E.T.map(function (t) {
       var s = info[t.id] || null, d = S.dec.tx[t.id];
       if (d === 'SELF') s = s || { why: 'you marked it as a self-transfer', strong: 1 }; else if (d === 'INCOME' || d === 'EXPENSE') s = null;
-      return { id: t.id, date: t.date, debit: t.debit, credit: t.credit, desc: String(t.desc || ''), ref: t.ref || '', acc: t.acc, accNick: own(t.acc), self: s };
+      return { id: t.id, date: t.date, debit: t.debit, credit: t.credit, desc: String(t.desc || ''), ref: t.ref || '', acc: t.acc, accNick: own(t.acc), self: s, party: typeof vend === 'function' ? vend(t) : '', file: from[t.id] || '' };
     });
   }
+  function reconAll(E, ym) {
+    var n = NT(), all = bankRows(E), live = n.entries.filter(function (e) { return e.st !== 'rejected'; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1; });
+    var R = C.reconcile(live, all, n.opts, n.rules, { ignore: n.ignore, month: ym || '' });
+    R.bank = all; R.byId = {}; all.forEach(function (b) { R.byId[b.id] = b; }); return R;
+  }
   function recon(E, ym) {
-    var n = NT(), all = bankRows(E);
-    var R = C.reconcile(mEntries(ym), all, n.opts, n.rules, { ignore: n.ignore, month: ym });
-    R.bank = all; R.byId = {}; all.forEach(function (b) { R.byId[b.id] = b; }); R.ym = ym; return R;
+    var A = reconAll(E, ym), R = C.forMonth(A, ym);
+    R.bank = A.bank; R.byId = A.byId; R.ym = ym; return R;
   }
 
   /* ---------- small view helpers ---------- */
@@ -204,6 +209,137 @@
     var s = st(), n = mEntries(s.m).filter(function (e) { return e.st !== 'approved'; }).length;
     if (!n) return '';
     return '<div class="card"><h2>Approve ' + esc(mlabel(s.m)) + '</h2><p class="mu">Approving makes these ' + n + ' Notes entries final: they feed the Ledger, reports and balances. Nothing is added from the bank statement. Entries missing from the bank statement are kept as they are.</p>' + (nneed ? '<div class="msg warn">' + nneed + ' item' + (nneed === 1 ? '' : 's') + ' above still need your confirmation before you can approve.</div>' : '') + '<div class="bt"><button class="pri" data-n="approve"' + (nneed ? ' disabled' : '') + '>Approve month…</button></div></div>';
+  }
+
+  /* ---------- Bank Statement ↔ Notes matching screen (Transactions tab) ----------
+   * Only a "link" field on the Notes entry is ever written. Amounts, dates, bank rows and the ledger are never changed here. */
+  var bmS = function () { var s = st(); return s.bm || (s.bm = { tab: 'matched', month: 'all', lim: 40, pick: '', last: null }); };
+  function bmData(E) {
+    var R = reconAll(E, ''), V = C.matchViews(R, R.bank, NT().entries), m = bmS().month;
+    var inM = function (d) { return m === 'all' || C.monthOf(d) === m; }, newest = function (f) { return function (a, b) { var x = f(a), y = f(b); return x < y ? 1 : x > y ? -1 : 0; }; };
+    var months = {}; R.bank.forEach(function (b) { months[C.monthOf(b.date)] = 1; }); NT().entries.forEach(function (e) { months[C.monthOf(e.date)] = 1; });
+    ui.R = R; ui.BM = V;
+    return {
+      R: R, months: Object.keys(months).sort().reverse(),
+      /* a matched pair is filed under the month of its Notes date, so the counts always add up */
+      matched: V.matched.filter(function (p) { return inM(p.e.date); }).sort(newest(function (p) { return p.e.date; })),
+      unBank: V.unBank.filter(function (b) { return inM(b.date); }).sort(newest(function (b) { return b.date; })),
+      unNotes: V.unNotes.filter(function (u) { return inM(u.e.date); }).sort(newest(function (u) { return u.e.date; })),
+      suggest: V.suggest, allUnBank: V.unBank, allUnNotes: V.unNotes
+    };
+  }
+  var btn = function (label, n, k, t, cls) { return '<button type="button" class="' + (cls || '') + '" data-n="' + n + '" data-k="' + esc(k) + '"' + (t ? ' data-t="' + esc(t) + '"' : '') + '>' + label + '</button>'; };
+  function bmBank(b, status) {
+    return '<div class="src bank"><div class="srch"><span class="tag">Bank Statement</span>' + (status || '') + '</div><div class="srcm"><b class="ds">' + esc(b.desc || '(no description)') + '</b><b class="am ' + (b.debit > 0 ? 'EXPENSE' : 'INCOME') + '">' + (b.debit > 0 ? '−' : '+') + money(b.debit || b.credit) + '</b></div><div class="mu">' + esc(b.date) + ' · ' + esc(b.accNick) + (b.file ? ' · ' + esc(b.file) : '') + '</div></div>';
+  }
+  function bmNote(e, status) {
+    var inc = e.type === 'income';
+    return '<div class="src note"><div class="srch"><span class="tag warn">Notes</span>' + (status || '') + '</div><div class="srcm"><b class="ds">' + esc(e.desc || '(no description)') + '</b><b class="am ' + (inc ? 'INCOME' : 'EXPENSE') + '">' + (inc ? '+' : '−') + money(e.amount) + '</b></div><div class="mu">' + esc(e.date) + (e.cat ? ' · ' + esc(e.cat) : '') + ' · ' + (e.mode === 'cash' ? 'Cash' : 'Bank / UPI') + (e.st === 'approved' ? ' · Approved' : e.st === 'rejected' ? ' · Rejected' : ' · Pending') + '</div></div>';
+  }
+  function diffText(e, b) {
+    var out = [], a = C.round2(Math.abs(e.amount - (b.debit || b.credit))), d = Math.abs(C.dayDiff(e.date, b.date));
+    if (a > 0) out.push('amounts differ by ' + money(a));
+    if (d) out.push('dates are ' + d + ' day' + (d === 1 ? '' : 's') + ' apart');
+    if ((e.type === 'expense') !== (b.debit > 0)) out.push('Notes say ' + e.type + ' but the bank shows money ' + (b.debit > 0 ? 'going out' : 'coming in'));
+    return out.length ? out.join('; ').replace(/^./, function (c) { return c.toUpperCase(); }) + '.' : 'Same amount and date.';
+  }
+  var CONF = '<span class="tag INCOME">✓ Confirmed</span>';
+  function matchedCard(p) {
+    return '<div class="card pair"><div class="srch"><b class="g">Same transaction</b>' + CONF + '</div>' + bmBank(p.b) + '<div class="link" aria-hidden="true">⇅</div>' + bmNote(p.e) +
+      '<div class="mu" style="margin:8px 0">' + (p.how === 'auto' ? 'Matched automatically. ' : 'Confirmed by you. ') + esc(diffText(p.e, p.b)) + '</div>' + btn('Undo match', 'bm_unlink', p.e.id, p.b.id) + '</div>';
+  }
+  function candidate(html, e, b) {
+    return '<div class="cand"><div class="mu"><b>Possible match</b> · ' + esc(diffText(e, b)) + '</div>' + html + '<div class="bt">' + btn('Yes, confirm same transaction', 'cf', e.id, b.id, 'pri') + btn('Not this one', 'rj', e.id, b.id) + '</div></div>';
+  }
+  /* manual picker, built only for the card that is open (closest amount and date first) */
+  function picker(key, amount, date, options, what) {
+    if (bmS().pick !== key) return '<div class="bt">' + btn('Match manually', 'bm_pick', key) + '</div>';
+    if (!options.length) return '<p class="mu">There is no unmatched ' + what + ' to choose.</p>';
+    options.sort(function (a, b) { return Math.abs(a.amt - amount) - Math.abs(b.amt - amount) || Math.abs(C.dayDiff(a.date, date)) - Math.abs(C.dayDiff(b.date, date)); });
+    return '<div class="cand"><label class="fl">Choose the ' + what + ' that is the same transaction<select id="bm-sel" style="display:block;width:100%;margin-top:4px"><option value="">Choose…</option>' + options.map(function (o) { return '<option value="' + esc(o.id) + '">' + esc(o.date + ' · ' + money(o.amt) + ' · ' + String(o.desc || '(no description)').slice(0, 40)) + '</option>'; }).join('') +
+      '</select></label><div class="bt">' + btn('Yes, confirm same transaction', 'bm_link', key, '', 'pri') + btn('Cancel', 'bm_pick', '') + '</div></div>';
+  }
+  function unNoteCard(u, D) {
+    var e = u.e, rejected = e.st === 'rejected', stale = e.link && e.link.tx;
+    var h = '<div class="card">' + bmNote(e, '<span class="tag">Unmatched</span>');
+    if (u.why && u.why.length) h += '<p class="mu">' + esc(u.why.join('. ')) + '.</p>';
+    if (rejected) return h + '<p class="mu">Rejected entries are not matched. Reopen it in Notes → Daily to match it.</p></div>';
+    if (e.mode === 'cash' && !u.cand.length) h += '<p class="mu">Paid in cash, so it is not matched automatically.</p>';
+    u.cand.forEach(function (b) { h += candidate(bmBank(b), e, b); });
+    h += picker('n:' + e.id, e.amount, e.date, D.allUnBank.map(function (b) { return { id: b.id, amt: b.debit || b.credit, date: b.date, desc: b.desc }; }), 'bank transaction');
+    if (stale) h += '<div class="bt">' + btn('Clear old saved match', 'bm_clear', e.id) + '</div>';
+    return h + '</div>';
+  }
+  function unBankCard(b, D) {
+    var sg = (D.suggest[b.id] || []).slice(0, 4), tags = '<span class="tag">Unmatched</span>' + (b.self ? '<span class="tag warn">Possible self-transfer</span>' : '') + (NT().ignore[b.id] ? '<span class="tag">Ignored in Reconcile</span>' : '');
+    var h = '<div class="card">' + bmBank(b, tags);
+    sg.forEach(function (e) { h += candidate(bmNote(e), e, b); });
+    h += picker('b:' + b.id, b.debit || b.credit, b.date, D.allUnNotes.filter(function (u) { return u.e.st !== 'rejected'; }).map(function (u) { return { id: u.e.id, amt: u.e.amount, date: u.e.date, desc: u.e.desc }; }), 'Notes entry');
+    if (!sg.length) h += '<div class="bt">' + btn('Add to my Notes', 'addbank', b.id) + '</div>';
+    return h + '</div>';
+  }
+  function matchView(E) {
+    var S0 = bmS(), D = bmData(E);
+    if (S0.month !== 'all' && D.months.indexOf(S0.month) < 0) { S0.month = 'all'; D = bmData(E); }
+    var nb = D.matched.length + D.unBank.length, nn = D.matched.length + D.unNotes.length;
+    var tile = function (k, n, label, cls) { return '<button type="button" class="tile ' + (cls || '') + (S0.tab === k ? ' on' : '') + '" data-n="bm_tab" data-k="' + k + '" aria-pressed="' + (S0.tab === k) + '"><b>' + n + '</b><span>' + label + '</span></button>'; };
+    var h = '<div class="card"><h2>Bank Statement ↔ Notes</h2><p class="mu">Bank Statement and Notes are kept as two separate lists. Matching never changes or deletes either of them.</p>' +
+      '<label class="fl">Month<select data-n="bm_month" style="display:block;width:100%;margin-top:4px"><option value="all">All months</option>' + D.months.map(function (m) { return '<option value="' + m + '"' + (S0.month === m ? ' selected' : '') + '>' + esc(mlabel(m)) + '</option>'; }).join('') + '</select></label></div>';
+    var noAcc = S.stmts.reduce(function (a, z) { return a + (accById(z.accId) ? 0 : z.txns.length); }, 0);
+    if (noAcc) h += '<div class="msg warn">' + noAcc + ' bank transaction' + (noAcc === 1 ? ' is' : 's are') + ' in a file with no account chosen, so ' + (noAcc === 1 ? 'it is' : 'they are') + ' not listed here. Choose the account in Statements.</div>';
+    if (!D.R.bank.length) h += '<div class="msg warn">No bank statement transactions yet. Upload a statement in the Statements tab.</div>';
+    if (!NT().entries.length) h += '<div class="msg warn">No Notes entries yet. Add or import them in the Notes tab.</div>';
+    h += '<div class="tiles two">' + tile('bank', nb, 'Total Bank Statement') + tile('notes', nn, 'Total Notes') + '</div><div class="tiles three">' + tile('matched', D.matched.length, 'Matched', 'ok') + tile('ubank', D.unBank.length, 'Unmatched Bank', 'wn') + tile('unotes', D.unNotes.length, 'Unmatched Notes', 'wn') + '</div>';
+    if (S0.last) h += '<div class="msg" id="bm-last">Last match confirmed. ' + btn('Undo', 'bm_unlink', S0.last.e, S0.last.b) + '</div>';
+    var T = {
+      matched: ['Matched Transactions', D.matched, matchedCard, 'Nothing is matched yet.'],
+      ubank: ['Bank Statement – Unmatched Transactions', D.unBank, function (b) { return unBankCard(b, D); }, 'Every bank transaction has a match.'],
+      unotes: ['Notes – Unmatched Transactions', D.unNotes, function (u) { return unNoteCard(u, D); }, 'Every Notes entry has a match.'],
+      bank: ['Bank Statement Transactions', D.matched.map(function (p) { return { b: p.b, ok: 1 }; }).concat(D.unBank.map(function (b) { return { b: b }; })).sort(function (x, y) { return x.b.date < y.b.date ? 1 : x.b.date > y.b.date ? -1 : 0; }), function (x) { return '<div class="card">' + bmBank(x.b, x.ok ? CONF : '<span class="tag">Unmatched</span>') + '</div>'; }, 'No bank transactions.'],
+      notes: ['Notes Transactions', D.matched.map(function (p) { return { e: p.e, ok: 1 }; }).concat(D.unNotes.map(function (u) { return { e: u.e }; })).sort(function (x, y) { return x.e.date < y.e.date ? 1 : x.e.date > y.e.date ? -1 : 0; }), function (x) { return '<div class="card">' + bmNote(x.e, x.ok ? CONF : '<span class="tag">Unmatched</span>') + '</div>'; }, 'No Notes entries.']
+    }, cur = T[S0.tab] || T.matched;
+    h += '<h2 style="margin:16px 0 10px">' + cur[0] + ' <span class="n">' + cur[1].length + '</span></h2>' + (cur[1].length ? cur[1].slice(0, S0.lim).map(cur[2]).join('') : '<div class="card"><p class="mu">' + cur[3] + '</p></div>');
+    if (cur[1].length > S0.lim) h += '<div class="bt">' + btn('Show more (' + (cur[1].length - S0.lim) + ')', 'bm_more', '') + '</div>';
+    var o = D.R.opts;
+    return h + '<div class="card" style="margin-top:14px"><p class="mu">Automatic matching needs the amount within ±' + money(o.tol) + (o.pct ? ' or ' + o.pct + '%' : '') + ', the date within ±' + o.days + ' day' + (o.days === 1 ? '' : 's') + ', and a clear single candidate. Anything less certain is shown as a possible match for you to confirm. Change the limits in Notes → Rules. Month approval, self-transfer and duplicate questions and downloads are in Notes → Reconcile.</p><div class="bt">' + btn('Open Notes → Reconcile', 'bm_rec', '') + '</div></div>';
+  }
+  function matchCard(E) {
+    if (!NT().entries.length && !E.T.length) return '';
+    var R = reconAll(E, ''), V = C.matchViews(R, R.bank, NT().entries), n = V.matched.length;
+    var cell = function (v, l, c) { return '<div class="' + (c || '') + '"><b>' + v + '</b><span>' + l + '</span></div>'; };
+    return '<div class="card" id="home-match"><div class="row" style="border:0;padding:0"><h2 class="g" style="margin:0">Bank ↔ Notes matching</h2>' + btn('Open', 'bm_open', '') + '</div><div class="kp" style="margin:10px 0 0">' + cell(n + V.unBank.length, 'Total Bank Statement') + cell(n + V.unNotes.length, 'Total Notes') + cell(n, 'Matched', 'c') + cell(V.unBank.length, 'Unmatched Bank', 'w') + cell(V.unNotes.length, 'Unmatched Notes', 'w') + '</div></div>';
+  }
+
+  /* the only two places that write a match; used by this screen and by Notes → Reconcile */
+  function confirmMatch(id, txid) {
+    var n = NT(), e = findE(id);
+    if (!e) { ui.msg = 'Could not find this Notes entry. Refresh the page and try again.'; return false; }
+    if (e.st === 'rejected') { ui.msg = 'This entry is rejected. Reopen it before matching.'; return false; }
+    if (!txid || !ui.R || !ui.R.byId || !ui.R.byId[txid]) { ui.msg = 'This bank transaction is no longer available. Refresh the page and try again.'; return false; }
+    var other = ui.R.rows.some(function (r) { return r.e.id !== id && r.tx && r.tx.id === txid && r.st === 'matched'; }) || n.entries.some(function (x) { return x.id !== id && x.st !== 'rejected' && x.link && x.link.tx === txid; });
+    if (other) { ui.msg = 'That bank transaction is already matched. Undo the other match first.'; return false; }
+    var b = ui.R.byId[txid];
+    e.link = { tx: txid };
+    if (e.st === 'approved') { e.link.bank = C.round2(b.debit || b.credit); e.link.date = b.date; e.link.desc = b.desc.slice(0, 120); PFTDaily.audit(e, 'matched', 'Matched with bank transaction of ' + b.date, Date.now()); }
+    e.no = (e.no || []).filter(function (t) { return t !== txid; });
+    log('Confirmed bank match for ' + (e.desc || 'entry'));
+    ui.msg = 'Confirmed: both are the same transaction.';
+    return true;
+  }
+  function unmatch(id, txid) {
+    var e = findE(id); if (!e) return false;
+    var tx = txid || (e.link && e.link.tx);
+    if (tx) e.no = (e.no || []).filter(function (t) { return t !== tx; }).concat(tx).slice(-30);
+    delete e.link;
+    if (e.st === 'approved') PFTDaily.audit(e, 'unmatched', 'Bank match removed', Date.now());
+    log('Unlinked ' + (e.desc || 'entry'));
+    ui.msg = 'Match undone. Both transactions are back in the unmatched lists.';
+    return true;
+  }
+  /* write a confirmed / undone match to the device at once, so a refresh straight away keeps it */
+  function saveMatchNow() {
+    var msg = ui.msg; if (!window.PFTApp) return;
+    Promise.resolve(PFTApp.autoSave()).then(function (ok) { ui.msg = msg + (ok ? ' Saved on this device.' : ' Not saved yet: press Manual Save.'); render(); }).catch(function (err) { console.error('Saving the match failed:', err); });
   }
 
   /* ---------- exports ---------- */
@@ -375,22 +511,22 @@
       case 'prev': return preview();
       case 'impno': s.imp = null; break;
       case 'impgo': return importGo();
-      case 'cf': {
-        e = findE(k);
-        var txid = el && el.dataset ? String(el.dataset.t || '').trim() : '';
-        if (!e) { ui.msg = 'Could not find this Notes entry. Refresh the page and try again.'; break; }
-        if (e.st === 'approved') { ui.msg = 'This month is approved and locked. Reopen the month in Reconcile before changing a match.'; break; }
-        if (!txid) { ui.msg = 'The selected bank transaction could not be identified. Please refresh and try again.'; break; }
-        if (!ui.R || !ui.R.byId || !ui.R.byId[txid]) { ui.msg = 'This bank transaction is no longer available. Refresh the bank statement and try again.'; break; }
-        e.link = { tx: txid };
-        e.no = (e.no || []).filter(function (t) { return t !== txid; });
-        log('Confirmed bank match for ' + (e.desc || 'entry'));
-        ui.msg = 'Transaction confirmed and linked to your Notes entry.';
-        break;
-      }
-      case 'rj': e = findE(k); if (e && e.st !== 'approved') { e.no = (e.no || []).concat(el.dataset.t).slice(-30); if (e.link && e.link.tx === el.dataset.t) delete e.link; } break;
-      case 'unlink': e = findE(k); if (e && e.st !== 'approved') { var row = ui.R.rows.find(function (r) { return r.e.id === k; }); if (row && row.tx) e.no = (e.no || []).concat(row.tx.id).slice(-30); delete e.link; log('Unlinked ' + (e.desc || 'entry')); } break;
-      case 'manlink': { e = findE(k); var sel = $id('ln-' + k); if (e && sel && sel.value) { e.link = { tx: sel.value }; log('Linked ' + (e.desc || 'entry') + ' to a bank row'); } else ui.msg = 'Choose a bank row first.'; break; }
+      case 'cf': if (confirmMatch(k, el && el.dataset ? String(el.dataset.t || '') : '')) { bmS().last = { e: k, b: el.dataset.t }; bmS().pick = ''; persistNow(); render(); saveMatchNow(); return; } break;
+      case 'rj': e = findE(k); if (e) { e.no = (e.no || []).filter(function (t) { return t !== el.dataset.t; }).concat(el.dataset.t).slice(-30); if (e.link && e.link.tx === el.dataset.t) delete e.link; ui.msg = 'Suggestion removed.'; persistNow(); render(); saveMatchNow(); return; } break;
+      case 'unlink': { var row = ui.R.rows.find(function (r) { return r.e.id === k; }); e = findE(k); if (e && e.st !== 'approved' && unmatch(k, row && row.tx ? row.tx.id : '')) { persistNow(); render(); saveMatchNow(); return; } break; }
+      case 'bm_unlink': if (unmatch(k, el.dataset.t)) { bmS().last = null; persistNow(); render(); saveMatchNow(); return; } break;
+      case 'bm_clear': e = findE(k); if (e) { delete e.link; ui.msg = 'Old saved match cleared.'; persistNow(); render(); saveMatchNow(); return; } break;
+      case 'manlink': { var sel = $id('ln-' + k); if (!sel || !sel.value) { ui.msg = 'Choose a bank row first.'; break; } if (confirmMatch(k, sel.value)) { persistNow(); render(); saveMatchNow(); return; } break; }
+      case 'bm_link': { var pick = $id('bm-sel'), side = k.slice(0, 2), key = k.slice(2); if (!pick || !pick.value) { ui.msg = 'Choose a transaction first.'; break; }
+        var eid = side === 'n:' ? key : pick.value, bid = side === 'n:' ? pick.value : key;
+        if (confirmMatch(eid, bid)) { bmS().last = { e: eid, b: bid }; bmS().pick = ''; persistNow(); render(); saveMatchNow(); return; } break; }
+      case 'bm_tab': bmS().tab = k; bmS().lim = 40; bmS().pick = ''; bmS().last = null; break;
+      case 'bm_month': bmS().month = el.value; bmS().lim = 40; bmS().pick = ''; break;
+      case 'bm_more': bmS().lim += 40; break;
+      case 'bm_pick': bmS().pick = k; break;
+      case 'bm_open': ui.tab = 'tx'; ui.tv = 'match'; break;
+      case 'bm_rec': ui.tab = 'notes'; s.sub = 'rec'; /* "All months": open the latest month that has Notes, not today's possibly empty one */
+        s.m = bmS().month !== 'all' ? bmS().month : n.entries.reduce(function (m, x) { return C.monthOf(x.date) > m ? C.monthOf(x.date) : m; }, '') || s.m; break;
       case 'selfapply': { e = findE(k); var cls = val('sc-' + k), cat = val('sk-' + k); if (!e) break; if (!cls) { ui.msg = 'Choose how to treat it first: Expense, Income or Self-transfer.'; break; }
         e.cls = cls; if (cls !== 'TRANSFER' && cat) e.cat = cat.slice(0, 30);
         if ($id('sr-' + k) && $id('sr-' + k).checked) { var rule = C.ruleFromEntry(e, cls, cls === 'TRANSFER' ? '' : cat); if (rule && !n.rules.some(function (r) { return !r.re && r.key === rule.key && r.amt === rule.amt && r.dir === rule.dir; })) { n.rules.push(rule); ui.msg = 'Saved. Remembered as a rule (see Rules).'; } }
@@ -399,7 +535,7 @@
       case 'dupdel': e = findE(k); if (e) ask('Move this duplicate Notes entry to Deleted entries? You can restore it later.', 'n:del', k, 'Move to Deleted', true); break;
       case 'legkeep': ['k', 't'].forEach(function (x) { var q = findE(x === 'k' ? k : el.dataset.t); if (q) q.legOk = 1; }); break;
       case 'legfix': ['k', 't'].forEach(function (x) { var q = findE(x === 'k' ? k : el.dataset.t); if (q) q.cls = 'TRANSFER'; }); log('Marked two Notes entries as a self-transfer'); break;
-      case 'addbank': { var b = ui.R.byId[k]; if (b) { e = C.mkEntry({ date: b.date, type: b.debit > 0 ? 'expense' : 'income', amount: b.debit || b.credit, desc: b.desc.slice(0, 120), src: 'bank' }); e.link = { tx: b.id }; n.entries.push(e); log('Added from bank row (you chose): ' + e.desc); ui.msg = 'Added to your Notes as a draft because you chose to. It is linked to that bank row.'; } break; }
+      case 'addbank': { var b = ui.R.byId[k]; if (b && n.entries.some(function (x) { return x.st !== 'rejected' && x.link && x.link.tx === k; })) { ui.msg = 'That bank transaction already has a Notes entry.'; break; } if (b) { e = C.mkEntry({ date: b.date, type: b.debit > 0 ? 'expense' : 'income', amount: b.debit || b.credit, desc: b.desc.slice(0, 120), src: 'bank' }); e.link = { tx: b.id }; n.entries.push(e); log('Added from bank row (you chose): ' + e.desc); ui.msg = 'Added to your Notes as a draft because you chose to. It is linked to that bank row.'; } break; }
       case 'ignbank': n.ignore[k] = 1; break;
       case 'approve': { var cnt = mEntries(s.m).filter(function (x) { return x.st !== 'approved'; }).length, S0 = ui.R.sum; ask('Approve ' + cnt + ' Notes entries for ' + mlabel(s.m) + '? ' + S0.matched + ' match the bank; ' + S0.none + ' are not in the bank statement and will be kept as you wrote them. Nothing is added from the bank.', 'n:approve', '', 'Approve', false); break; }
       case 'reopen': ask('Reopen ' + mlabel(s.m) + '? Entries become drafts again and stop counting in the Ledger until you approve the month again. Nothing is deleted.', 'n:reopen', '', 'Reopen', false); break;
@@ -490,5 +626,5 @@
   var HH = { NT: NT, today: today, money: money, st: st, mAll: mAll, mEntries: mEntries, recon: recon, log: log, findE: findE, mlabel: mlabel };
   function todayCard() { return PFTDailyUI.todayCard(HH); }
 
-  window.PFTNotesUI = { _H: function () { return HH; }, todayCard: todayCard, fix: fix, view: view, transactionReconcileView: function (E) { var s = st(), R = recon(E, s.m); ui.R = R; return '<div class=\"card\"><h2>Bank Statement ↔ Notes</h2><p class=\"mu\">Compare both records. Matched transactions appear together; unmatched bank and Notes entries stay in separate sections. Matching does not change or delete your original records.</p></div>' + monthBar() + vRec(R); }, homeCard: homeCard, banner: banner, notify: notify, confirm: confirm, _recon: recon, _bankRows: bankRows, _exportRec: exportRec, _ledgerSheets: ledgerSheets };
+  window.PFTNotesUI = { _H: function () { return HH; }, todayCard: todayCard, fix: fix, view: view, transactionReconcileView: matchView, matchCard: matchCard, homeCard: homeCard, banner: banner, notify: notify, confirm: confirm, _recon: recon, _bankRows: bankRows, _exportRec: exportRec, _ledgerSheets: ledgerSheets };
 })();

@@ -7,8 +7,9 @@
     "build": "node scripts/build.js",
     "test:unit": "node --test tests/*.test.js",
     "test:browser": "node tests/browser-test.js",
-    "test": "npm run test:unit && npm run test:browser && npm run test:notes-browser && npm run test:ledger && npm run test:audit && npm run test:edge && npm run test:v132 && npm run test:v133 && npm run test:v135 && npm run test:pdf && npm run test:auth && npm run test:conn && npm run test:save && npm run test:pwa",
+    "test": "npm run test:unit && npm run test:browser && npm run test:notes-browser && npm run test:match && npm run test:ledger && npm run test:audit && npm run test:edge && npm run test:v132 && npm run test:v133 && npm run test:v135 && npm run test:pdf && npm run test:auth && npm run test:conn && npm run test:save && npm run test:pwa",
     "standalone": "node scripts/make-standalone.js",
+    "test:match": "node tests/match-browser-test.js",
     "test:notes-browser": "node tests/notes-browser-test.js",
     "test:pdf": "node tests/pdf-standalone-test.js",
     "test:v132": "node tests/v132-browser-test.js",
@@ -29,7 +30,7 @@
     "test:save": "node tests/save-stress-test.js"
   },
   "devDependencies": {
-    "playwright": "^1.66.1"
+    "playwright": "^1.48.0"
   },
   "engines": {
     "node": ">=20"

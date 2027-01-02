@@ -37,11 +37,17 @@
   function tokens(s) {
     return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(function (w) { return w.length >= 3 && /[a-z]/.test(w) && !STOP[w]; });
   }
+  /* one letter added, dropped, changed or two swapped ("swigy"/"swiggy", "amazom"/"amazon"); words of 5+ letters only */
+  function oneTypo(x, y) {
+    if (x.length < 5 || y.length < 5 || Math.abs(x.length - y.length) > 1) return false;
+    var i = 0; while (i < x.length && i < y.length && x[i] === y[i]) i++;
+    return x.slice(i + 1) === y.slice(i + 1) || x.slice(i) === y.slice(i + 1) || x.slice(i + 1) === y.slice(i) || (x[i] === y[i + 1] && x[i + 1] === y[i] && x.slice(i + 2) === y.slice(i + 2));
+  }
   /* 0..1: share of the Note's words that also appear (exactly or as a prefix of 4+ letters) in the bank text */
   function similarity(noteDesc, bankDesc) {
     var a = tokens(noteDesc), b = tokens(bankDesc); if (!a.length || !b.length) return 0;
     var hit = 0;
-    a.forEach(function (x) { if (b.some(function (y) { return x === y || (x.length >= 4 && y.length >= 4 && (y.indexOf(x) === 0 || x.indexOf(y) === 0 || y.indexOf(x) >= 0)); })) hit++; });
+    a.forEach(function (x) { if (b.some(function (y) { return x === y || (x.length >= 4 && y.length >= 4 && (y.indexOf(x) === 0 || x.indexOf(y) === 0 || y.indexOf(x) >= 0)) || oneTypo(x, y); })) hit++; });
     return hit / a.length;
   }
 
@@ -246,21 +252,28 @@
     rows.forEach(function (r) {
       var l = r.e.link; if (!l || !l.tx) return;
       var b = byId[l.tx];
-      if (b && !used[b.id]) { used[b.id] = r; r.st = 'matched'; r.tx = b; r.how = 'confirmed'; r.bankAmount = bAmt(b, r.e.type) || b.debit || b.credit; r.diff = round2(Math.abs(r.e.amount - r.bankAmount)); }
+      if (b && used[b.id]) r.why.push('Its saved bank row is already matched with another Notes entry');
+      else if (b) { used[b.id] = r; r.st = 'matched'; r.tx = b; r.how = 'confirmed'; r.bankAmount = bAmt(b, r.e.type) || b.debit || b.credit; r.diff = round2(Math.abs(r.e.amount - r.bankAmount)); }
       else if (r.e.st === 'approved' && l.bank != null) { r.st = 'matched'; r.how = 'frozen'; r.frozen = l; r.bankAmount = l.bank; r.diff = round2(Math.abs(r.e.amount - l.bank)); }
       else r.why.push('Its confirmed bank row is no longer in your statements; the Notes entry is kept');
     });
 
     /* 2) candidates for the rest */
-    var pairs = [];
+    var pairs = [], byDay = {};
+    function dayNo(d) { return Math.round(Date.parse(d + 'T00:00:00Z') / 864e5); }
+    bank.forEach(function (b, k) { var n = dayNo(b.date); (byDay[n] = byDay[n] || []).push(k); });
     rows.forEach(function (r) {
       if (r.st !== 'none') return; var e = r.e, rej = e.no || [];
-      bank.forEach(function (b) {
+      if (e.mode === 'cash') return;   /* paid in cash: it cannot be on a bank statement (it can still be linked by hand) */
+      var near = [], n0 = dayNo(e.date);
+      for (var off = -o.days; off <= o.days; off++) if (byDay[n0 + off]) near = near.concat(byDay[n0 + off]);
+      near.sort(function (a, b) { return a - b; }).forEach(function (k) {
+        var b = bank[k];
         if (used[b.id] || rej.indexOf(b.id) >= 0) return;
         var dd = Math.abs(dayDiff(e.date, b.date)); if (dd > o.days) return;
         var dirOk = e.type === 'expense' ? b.debit > 0 : b.credit > 0, amt = dirOk ? bAmt(b, e.type) : (b.debit || b.credit);
         if (!amtOk(e.amount, amt, o)) return;
-        var diff = round2(Math.abs(e.amount - amt)), sim = similarity(e.desc, b.desc + ' ' + (b.ref || ''));
+        var diff = round2(Math.abs(e.amount - amt)), sim = similarity(e.desc, b.desc + ' ' + (b.ref || '') + ' ' + (b.party || ''));
         var sc = (diff < 0.005 ? 50 : 40) + (dd === 0 ? 20 : dd === 1 ? 12 : dd === 2 ? 6 : 3) + Math.round(sim * 30) - (dirOk ? 0 : 45);
         pairs.push({ r: r, b: b, sc: sc, dd: dd, diff: diff, sim: sim, dirOk: dirOk, amt: amt });
       });
@@ -271,9 +284,14 @@
     /* ambiguity: a different bank row (or Note) that is almost as good, unless it is interchangeable */
     function sameBank(x, y) { return x.date === y.date && x.debit === y.debit && x.credit === y.credit && similarity(x.desc, y.desc) === similarity(y.desc, x.desc) && norm(x.desc).toLowerCase() === norm(y.desc).toLowerCase(); }
     function sameNote(x, y) { return dupKey(x) === dupKey(y); }
+    var ofNote = {}, ofBank = {};
+    pairs.forEach(function (q) { (ofNote[q.r.e.id] = ofNote[q.r.e.id] || []).push(q); (ofBank[q.b.id] = ofBank[q.b.id] || []).push(q); });
     chosen.forEach(function (p) {
-      var alts = pairs.filter(function (q) { return q !== p && ((q.r === p.r && q.b.id !== p.b.id) || (q.b.id === p.b.id && q.r !== p.r)) && q.sc >= p.sc - 8; });
-      var real = alts.filter(function (q) { return q.r === p.r ? !sameBank(q.b, p.b) : !sameNote(q.r.e, p.r.e); });
+      var alts = (ofNote[p.r.e.id] || []).concat(ofBank[p.b.id] || []).filter(function (q) { return q !== p && ((q.r === p.r && q.b.id !== p.b.id) || (q.b.id === p.b.id && q.r !== p.r)) && q.sc >= p.sc - 8; });
+      var real = alts.filter(function (q) { return q.r === p.r ? !sameBank(q.b, p.b) : !sameNote(q.r.e, p.r.e); }).filter(function (q) {
+        /* not a rival: same day and exact amount beats a pair that is days apart and no better by name (daily repeat payments) */
+        return !(p.dd === 0 && p.diff < 0.005 && q.dd > 0 && q.sim <= p.sim);
+      });
       p.alts = real; p.amb = real.length > 0;
     });
     chosen.forEach(function (p) {
@@ -303,15 +321,19 @@
 
     /* 4) duplicates inside the Notes */
     var dups = [], seen = {};
-    for (i = 0; i < rows.length; i++) for (j = i + 1; j < rows.length; j++) {
-      var a = rows[i].e, c = rows[j].e;
+    var sameDayRows = {};
+    rows.forEach(function (r) { var k = r.e.date + r.e.type; (sameDayRows[k] = sameDayRows[k] || []).push(r); });
+    Object.keys(sameDayRows).forEach(function (dk) { var G = sameDayRows[dk]; for (i = 0; i < G.length; i++) for (j = i + 1; j < G.length; j++) {
+      var a = G[i].e, c = G[j].e;
       if (a.dupOk || c.dupOk || a.type !== c.type || a.date !== c.date) continue;
       var exact = dupKey(a) === dupKey(c), near = !exact && Math.abs(a.amount - c.amount) <= o.tol + 1e-9 && (similarity(a.desc, c.desc) >= 0.5 || (!tokens(a.desc).length && !tokens(c.desc).length));
       if (exact || near) { var k = [a.id, c.id].sort().join('|'); if (!seen[k]) { seen[k] = 1; dups.push({ a: a, b: c, exact: exact }); } }
-    }
+    } });
     /* two Notes entries that look like both legs of one transfer */
-    var legs = [];
-    rows.forEach(function (x) { rows.forEach(function (y) {
+    var legs = [], legSeen = {};
+    rows.forEach(function (s0) { if (!s0.selfWhy.length) return; rows.forEach(function (o0) {
+      if (s0 === o0) return; var x = s0.e.id < o0.e.id ? s0 : o0, y = x === s0 ? o0 : s0, key = x.e.id + '|' + y.e.id;
+      if (legSeen[key]) return; legSeen[key] = 1;
       if (x.e.id >= y.e.id || x.e.type === y.e.type || x.e.legOk || y.e.legOk) return;
       if (!amtOk(x.e.amount, y.e.amount, o) || Math.abs(dayDiff(x.e.date, y.e.date)) > o.days) return;
       if (!(x.selfWhy.length || y.selfWhy.length)) return;
@@ -327,9 +349,40 @@
       if (partner && partner.st !== 'none') linked.push(b); else bankOnly.push(b);
     });
 
+    return { opts: o, rows: rows, bankOnly: bankOnly, linked: linked, dups: dups, legs: legs, sum: summary(rows, dups, legs, bankOnly, linked) };
+  }
+  function summary(rows, dups, legs, bankOnly, linked) {
     var sum = { matched: 0, review: 0, none: 0, selfAsk: 0, dups: dups.length + legs.length, bankOnly: bankOnly.length, linked: linked.length };
     rows.forEach(function (r) { sum[r.st]++; if (r.needSelf) sum.selfAsk++; });
-    return { opts: o, rows: rows, bankOnly: bankOnly, linked: linked, dups: dups, legs: legs, sum: sum };
+    return sum;
+  }
+  /* Matching is done once across ALL months (so a bank row near a month boundary cannot be used twice); this cuts out one month. */
+  function forMonth(R, ym) {
+    var inM = function (e) { return monthOf(e.date) === ym; };
+    var rows = R.rows.filter(function (r) { return inM(r.e); }), bankOnly = R.bankOnly.filter(function (b) { return monthOf(b.date) === ym; }), linked = R.linked.filter(function (b) { return monthOf(b.date) === ym; });
+    var dups = R.dups.filter(function (d) { return inM(d.a); }), legs = R.legs.filter(function (l) { return inM(l.a) || inM(l.b); });
+    return { opts: R.opts, rows: rows, bankOnly: bankOnly, linked: linked, dups: dups, legs: legs, sum: summary(rows, dups, legs, bankOnly, linked) };
+  }
+
+  /* ---------- the three lists: Matched, Unmatched Bank, Unmatched Notes ---------- */
+  /* R = reconcile() over every Notes entry that takes part in matching; entries = ALL entries (rejected ones are listed as unmatched).
+     Every bank row and every entry lands in exactly one place: matched.length + unBank.length === bank rows, same for entries. */
+  function matchViews(R, bank, entries) {
+    var byRow = {}; R.rows.forEach(function (r) { byRow[r.e.id] = r; });
+    var matched = [], unNotes = [], taken = {}, suggest = {};
+    entries.forEach(function (e) {
+      var r = byRow[e.id];
+      if (r && r.st === 'matched' && r.tx) { matched.push({ e: e, b: r.tx, how: r.how === 'auto' ? 'auto' : 'you', diff: r.diff || 0, days: Math.abs(dayDiff(e.date, r.tx.date)) }); taken[r.tx.id] = 1; return; }
+      var cand = [];
+      if (r && r.st === 'review' && r.tx) {
+        cand = [r.tx].concat((r.alts || []).filter(function (a) { return a.r === r; }).map(function (a) { return a.b; }));
+      }
+      unNotes.push({ e: e, row: r || null, cand: cand, why: r ? r.why : [] });
+    });
+    /* a suggestion must still be free */
+    unNotes.forEach(function (u) { u.cand = u.cand.filter(function (b, i, L) { return !taken[b.id] && L.indexOf(b) === i; }).slice(0, 4); u.cand.forEach(function (b) { (suggest[b.id] = suggest[b.id] || []).push(u.e); }); });
+    var unBank = bank.filter(function (b) { return !taken[b.id]; });
+    return { matched: matched, unBank: unBank, unNotes: unNotes, suggest: suggest };
   }
 
   /* effective kind of an entry for totals: income | expense | transfer */
@@ -468,7 +521,7 @@
 
   var api = { sanitize: sanitize, sheetsToLines: sheetsToLines, pdfDoc: pdfDoc, cellText: cellText, MON: MON, DEFAULT_OPTS: DEFAULT_OPTS, SELF_WORDS: SELF_WORDS, opts: opts, round2: round2, iso: iso, validDate: validDate, dayDiff: dayDiff, monthOf: monthOf, lastDay: lastDay, tokens: tokens, similarity: similarity, amtOk: amtOk,
     parseNotes: parseNotes, parseText: parseText, parseTable: parseTable, splitCsv: splitCsv, mkEntry: mkEntry, dupKey: dupKey, dedupeImport: dedupeImport,
-    ruleMatches: ruleMatches, findRule: findRule, seedRules: seedRules, ruleFromEntry: ruleFromEntry, reconcile: reconcile, kindOf: kindOf, catOf: catOf, ledger: ledger, balances: balances, analytics: analytics };
+    ruleMatches: ruleMatches, findRule: findRule, seedRules: seedRules, ruleFromEntry: ruleFromEntry, reconcile: reconcile, forMonth: forMonth, matchViews: matchViews, kindOf: kindOf, catOf: catOf, ledger: ledger, balances: balances, analytics: analytics };
   g.PFTNotesCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
