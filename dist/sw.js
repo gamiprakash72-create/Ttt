@@ -9,7 +9,7 @@
  * shows an "Update" button; nothing is replaced under the user's feet. Old caches are removed only
  * after the new version takes over. IndexedDB/LocalStorage (the user's data) are never touched here.
  */
-const VERSION = '1.3.9+17988649';
+const VERSION = '1.3.9+17988683';
 const CACHE_PREFIX = 'pft-static-';
 const CACHE = CACHE_PREFIX + VERSION;
 
